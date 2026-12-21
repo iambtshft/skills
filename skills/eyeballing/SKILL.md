@@ -1,0 +1,92 @@
+---
+name: eyeballing
+description: >-
+  Review or iteratively improve rendered UI using context-calibrated 8-category scoring,
+  curated designer review boards, optional reference benchmarking, cold blind A/B loops,
+  and 8.5+ plateau/oscillation stopping rules. Use for /eyeballing (bare or with review,
+  self, polish, rework, setup, focus, or reference images).
+disable-model-invocation: true
+---
+
+# Eyeballing
+
+Evidence-backed visual and UX review on real rendered UI. Supports pure read-only review (self or cold reviewer) as well as bounded blind A/B hill-climbing and structural rework.
+
+## 0. First-Run Pre-Check & Reconfigure
+
+Run `node scripts/compose-board.mjs probe` before capture to inspect `~/.agents/eyeballing.md`, board tooling (`magick`, `ffmpeg`, `ffprobe`, font), and installed vision CLIs (`claude`, `codex`, `agy`, `gemini`):
+
+- **First run (`config.exists: false`) or explicit `setup` / `reconfigure`:** Run the one-time setup flow in [references/harness-setup.md](references/harness-setup.md) — show what is installed vs. missing (e.g., `imagemagick` for stitched labeled boards, `ffmpeg` for motion sheets), offer reviewer mode choice (zero-config native cold subagents vs. detected external CLIs), and write `~/.agents/eyeballing.md` after user confirmation so future runs skip onboarding. If the user asks for an immediate `self` check or says to skip setup, proceed directly with available fallbacks and mention `/eyeballing setup` in one line.
+- **Configured runs (`config.exists: true`):** Skip onboarding silently. Warn only if a tool needed for the current run is missing (e.g., `ffmpeg` for a motion sheet, or a configured CLI removed from `PATH`), degrade gracefully, and point to `/eyeballing setup` to reconfigure.
+
+## 1. Choose Track & Viewport Matrix
+
+Infer the track from the user's intent (or explicit keyword) and state the plan in 1–2 lines before capturing:
+
+- **Cold review** *(default for bare `/eyeballing`, `review`, `--audit`, or "score / check this UI")*: 1 cold reviewer (or configured blind council) on isolated boards -> 8-category scorecard, top 3–5 fixes, and structural callouts. **No edits, no A/B loop.**
+- **Self-review** *(`self` / "quick check")*: Single-session structured pass using the same Context Card and rubric. Zero subagents, zero loop. Disclose `Single-session self-review (not blind-isolated)`.
+- **Hill-climbing polish** *(`polish` / `climb` / "improve this UI")*: R1 cold baseline -> apply verified fixes -> R2–R3 matched blind A/B. Bounded to the current layout skeleton with an automatic structural escalation brake.
+- **Structural rework** *(`rework` / "redesign / rethink")*: Full IA/layout freedom from R1, benchmark references encouraged, prototype 2–3 divergent mock directions on realistic data and judge blind before full wiring.
+- **Setup / Reconfigure** *(`/eyeballing setup` or `reconfigure`)*: Re-run the capability probe and update `~/.agents/eyeballing.md` per [references/harness-setup.md](references/harness-setup.md).
+
+**Viewports (auto-inferred, casually overridable in prose):**
+- *Responsive web:* Separate **Desktop (`1440x900`)** and **Mobile (`390x844`)** boards and score columns by default (unless scoped to one, e.g. "mobile only").
+- *Native mobile (iOS/Android):* Canonical phone viewport (+ dark/large-text if touched).
+- *Desktop-only app (IDE, creative tool, Electron, macOS):* Standard + minimum-supported width when density/layout is under test.
+- *TV / 10-foot:* `1920x1080` with explicit focus-ring state captures.
+
+Never blend Desktop pointer ergonomics and Mobile touch ergonomics into one undifferentiated score column.
+
+## 2. Synthesize the Context Card (Before Capture)
+
+Read repo guidance (`AGENTS.md`, design tokens, README) and active chat context to produce a concise **Context Card** (passed verbatim to every reviewer):
+
+- **Surface & 80% job:** What the screen does and the primary user task.
+- **Target audience & visual literacy:** e.g., pro creative/developer (high symbol literacy, canvas-first) vs. general consumer (first-glance clarity over density).
+- **Input modality & viewport(s):** Pointer+keyboard, touch, or 10-foot D-pad.
+- **Visual constraints:** Existing design system/tokens vs. greenfield.
+- **Rubric calibration overrides (max 3 bullets):** How audience shifts rubric interpretation (e.g., *"Icon-only toolbar buttons with tooltips are expected; judge glyph clarity and consistency, not missing text labels"*). Context shifts interpretation, never lowers the `0–10` quality bar.
+- **Scope authority:** `Bounded polish` vs. `Structural rework allowed`.
+
+## 3. Capture Curated Designer Boards
+
+Never review UI purely from source code, and avoid dumping a pile of uncurated screenshots. Follow [references/boards.md](references/boards.md) to prepare `3–6` high-signal labeled boards using realistic fixture data (including long-label truncation and edge states):
+
+1. **Overview Board:** Resting full-screen view(s) for macro hierarchy, density, and proportion.
+2. **Flow Strip (Left -> Right):** `3–4` sequential steps stitched horizontally for multi-step journeys or state transitions.
+3. **Component & State Sheet:** Labeled `2x2` or `3x2` grid exposing hidden states (open selects/menus/popovers, dialogs/drawers, hover/focus/disabled, empty/loading/error, light/dark). Add a `6x3` motion contact sheet (`~30–60 ms/frame`) whenever animations or transitions changed.
+4. **Two-layer split on large UIs:** When a single pass would exceed ~6 boards, split into **Layer A (Macro: Overview + Flow + Refs)** and **Layer B (Micro: Component/State sheets + close-ups)**.
+
+Use [scripts/compose-board.mjs](scripts/compose-board.mjs) (zero-dependency Node `.mjs`) to stitch labeled boards (`strip`, `grid`, `ref-vs-ui`, `motion`) and stage shuffled blind A/B evidence directories (`ab`) with the private unmask JSON stored strictly outside the evidence folder.
+
+**When references are provided:**
+- Never make references mandatory, but treat them as first-class when supplied (or suggest adding 1–2 if scores plateau or during `rework`).
+- Label references unmistakably (`ref-01-*.png` / `REFERENCE` header) vs. subject UI (`ui-01-*.png` or `variant-a/b-*.png`), and tag each reference's role: **Craft ceiling** (calibrate the `9.0` bar; do not clone brand styling) or **Pattern reference** (layout/interaction benchmark for one component/flow).
+- Require reviewers to **score the Reference(s) first**, then score Our UI against that exact bar and list the top 3 concrete craft gaps vs. Reference.
+
+## 4. Run Cold Reviewer(s)
+
+Load [references/rubric.md](references/rubric.md) for the unified 8-category rubric, fixed score anchors, Motivated-UI anti-slop rules, and modality ergonomics, and [references/harness-setup.md](references/harness-setup.md) for reviewer dispatch:
+
+- **Default (zero config):** Spawn 1 (or 2 parallel for Heavy/rework) fresh, read-only, vision-capable native subagents. If subagents lack vision or are unavailable, fall back to a disclosed single-session self-review.
+- **Optional CLI council:** If `~/.agents/eyeballing.md` exists, use the configured primary/council CLIs and automatic quota-limit fallback; always disclose which reviewers ran.
+- **Hard blinding rules:** Never pass prior round scores, author excuses, planned fix lists, or source code (unless explicitly asked) into visual reviewers. Never resume or reuse a visual reviewer session across rounds.
+
+## 5. Hill-Climbing Loop, Decision Ledger & Stopping Rules (`polish` / `rework`)
+
+In `review` or `self` track, stop after Section 4 and emit the report.
+
+In `polish` or `rework`, the parent maintains a private **Decision Ledger** (`Decision | Round | Before -> After | Why`) — never shown to reviewers — and enforces these hard brakes:
+
+1. **8.5+ plateau ceiling:** Stop when the overall mean reaches `>= 8.5` with zero usability/layout blockers (unless the user set a higher bar or a reference still visibly leads).
+2. **Oscillation brake:** If a round proposes reversing an accepted Decision Ledger entry, reject the reversal and record an oscillation. Two oscillations on the same area -> stop immediately (ship if `>= 8.3`; escalate to `rework` if `< 8.3`).
+3. **Diminishing delta or broken skeleton:** If overall gain is `<= +0.1`, blind A/B returns `Tie`/mixed regressions, or a reviewer flags a broken layout/IA -> **stop micropolishing**. In `polish`, do not silently rewrite IA; isolate the 1–2 stuck screens and present 2–3 concrete structural rework options for user sign-off.
+4. **Hard round cap:** Max 3 rounds total (R1 baseline + up to 2 matched blind A/B rounds).
+5. **Blind A/B verification:** On R2+, capture strictly matched screens (same route, fixture data, viewport, theme), stage via `compose-board.mjs ab`, run cold reviewers blind on `Variant A` vs. `Variant B`, unmask in the parent, and revert any regressed screen.
+
+## Output
+
+- **Run summary:** Track, viewport(s), Context Card highlights, and exact reviewer(s) run (disclosing self-review or fallbacks).
+- **Scorecard:** 8-category + `Overall` table (`Reference` column if benchmarked; `Desktop | Mobile` split if responsive; `R1 | R2 (delta)` progression if hill-climbed).
+- **Findings / Applied changes:** Top prioritized fixes (with board + visible region + target category), or applied edits + build/test verification when in `polish`/`rework`.
+- **Structural callouts & verification questions:** Any layout/IA rework proposals (2–3 concrete options if escalated) plus non-visual checks screenshots cannot prove (keyboard traversal, screen-reader labels, exact contrast ratios).

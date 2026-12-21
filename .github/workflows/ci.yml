@@ -17,3 +17,5 @@ jobs:
         run: python3 scripts/validate.py
       - name: Run validator unit tests
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Run skill script tests
+        run: node --test skills/*/scripts/*.test.mjs

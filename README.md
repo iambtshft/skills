@@ -30,6 +30,7 @@ npx skills add iambtshft/skills
 | :--- | :--- |
 | [anticorrosion](skills/anticorrosion/SKILL.md) | Parallel 3-agent structural cleanup pass on recent changes (`--audit` for report-only). |
 | [handoff](skills/handoff/SKILL.md) | Neutral, evidence-first handoff note (<= 300 words) for bootstrapping the next fresh session. |
+| [eyeballing](skills/eyeballing/SKILL.md) | Context-calibrated 8-category UI review (self, cold single-pass, blind A/B hill-climb, or rework) with designer review boards. |
 
 ## Layout
 
