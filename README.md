@@ -29,6 +29,7 @@ npx skills add iambtshft/skills
 | Skill | Purpose |
 | :--- | :--- |
 | [anticorrosion](skills/anticorrosion/SKILL.md) | Parallel 3-agent structural cleanup pass on recent changes (`--audit` for report-only). |
+| [handoff](skills/handoff/SKILL.md) | Neutral, evidence-first handoff note (<= 300 words) for bootstrapping the next fresh session. |
 
 ## Layout
 
