@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import unquote
@@ -23,7 +24,7 @@ FENCE_RE = re.compile(r"(?m)^([`~]{3,})[^\n]*\n.*?^\1[ \t]*$", re.DOTALL)
 INLINE_CODE_RE = re.compile(r"`+[^`]*`+")
 EXTERNAL_SCHEMES = ("http://", "https://", "mailto:", "tel:", "customization://")
 
-SKIP_ASCII_DIRS = frozenset({".git", "__pycache__", "node_modules", ".pytest_cache"})
+SKIP_ASCII_DIRS = frozenset({".git", "__pycache__", "node_modules", ".pytest_cache", ".venv", "venv"})
 BINARY_SUFFIXES = frozenset({
     ".png",
     ".jpg",
@@ -140,16 +141,54 @@ def _rel(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
-def _check_links(md_path: Path, root: Path, errors: list[str]) -> None:
+def _is_within(path: Path, ancestor: Path) -> bool:
+    try:
+        path.resolve().relative_to(ancestor.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def _has_symlink_component(path: Path, root: Path) -> bool:
+    rel_parts = path.relative_to(root).parts
+    cursor = root
+    for part in rel_parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            return True
+    return False
+
+
+def _has_codex_explicit_only_policy(yaml_text: str) -> bool:
+    in_policy = False
+    for raw_line in yaml_text.splitlines():
+        code = raw_line.split("#", 1)[0].rstrip()
+        if not code.strip():
+            continue
+        if not code[0].isspace():
+            in_policy = code.strip() == "policy:"
+            continue
+        if in_policy and re.match(r"^\s+allow_implicit_invocation\s*:\s*false\s*$", code):
+            return True
+    return False
+
+
+def _write_lf(path: Path, content: str) -> None:
+    with path.open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write(content)
+
+
+def _check_links(md_path: Path, root: Path, errors: list[str], scope_root: Path | None = None) -> None:
     rel = _rel(md_path, root)
     text = md_path.read_text(encoding="utf-8")
-    resolved_root = root.resolve()
+    boundary = (scope_root or root).resolve()
+    boundary_label = "skill directory" if scope_root is not None else "repository root"
     for target in iter_relative_links(text):
         resolved = (md_path.parent / target).resolve()
         try:
-            resolved.relative_to(resolved_root)
+            resolved.relative_to(boundary)
         except ValueError:
-            errors.append(f"{rel}: link escapes repository root: {target}")
+            errors.append(f"{rel}: link escapes {boundary_label}: {target}")
             continue
         if not resolved.exists():
             errors.append(f"{rel}: broken relative link: {target}")
@@ -216,6 +255,14 @@ def _validate_manifests(root: Path, errors: list[str]) -> None:
                     errors.append(
                         ".claude-plugin/marketplace.json: plugins[0] requires string 'name' and 'version'"
                     )
+        meta = marketplace.get("metadata")
+        if isinstance(meta, dict) and "version" in meta and identities:
+            meta_ver = meta.get("version")
+            base_label, _, base_version = identities[0]
+            if meta_ver != base_version:
+                errors.append(
+                    f".claude-plugin/marketplace.json#metadata.version: {meta_ver!r} does not match {base_label} ({base_version!r})"
+                )
 
     if identities:
         base_label, base_name, base_version = identities[0]
@@ -304,7 +351,12 @@ def _validate_rules(root: Path, errors: list[str]) -> None:
         )
 
 
-def _validate_skills(root: Path, sync_codex: bool, errors: list[str], notes: list[str]) -> None:
+def _validate_skills(
+    root: Path,
+    sync_codex: bool,
+    errors: list[str],
+    planned_actions: list[tuple[str, Path]],
+) -> None:
     skills_dir = root / "skills"
     if not skills_dir.is_dir():
         errors.append("missing skills/ directory")
@@ -313,13 +365,16 @@ def _validate_skills(root: Path, sync_codex: bool, errors: list[str], notes: lis
     for entry in sorted(skills_dir.iterdir()):
         if entry.name.startswith("."):
             continue
+        if entry.is_symlink():
+            errors.append(f"skills/{entry.name}: symlinked skill directories are not allowed")
+            continue
         if not entry.is_dir():
             errors.append(f"skills/{entry.name}: unexpected file; skills must live in skills/<name>/SKILL.md")
             continue
 
         skill_md = entry / "SKILL.md"
-        if not skill_md.is_file():
-            errors.append(f"skills/{entry.name}: missing SKILL.md")
+        if not skill_md.is_file() or skill_md.is_symlink():
+            errors.append(f"skills/{entry.name}: missing regular file SKILL.md")
             continue
 
         raw = skill_md.read_bytes()
@@ -368,35 +423,39 @@ def _validate_skills(root: Path, sync_codex: bool, errors: list[str], notes: lis
             else:
                 explicit_only = raw_dmi == "true"
 
-        _check_links(skill_md, root, errors)
+        _check_links(skill_md, root, errors, scope_root=entry)
         refs_dir = entry / "references"
         if refs_dir.is_dir():
             for ref_md in sorted(refs_dir.rglob("*.md")):
-                _check_links(ref_md, root, errors)
+                _check_links(ref_md, root, errors, scope_root=entry)
 
         openai_yaml = entry / "agents" / "openai.yaml"
         openai_rel = _rel(openai_yaml, root)
+        if _has_symlink_component(openai_yaml, root):
+            errors.append(f"{openai_rel}: symlinked agents/ or openai.yaml is not allowed")
+            continue
+        if not _is_within(openai_yaml.parent, entry):
+            errors.append(f"{openai_rel}: resolved path escapes skill directory")
+            continue
+
         if explicit_only:
             if openai_yaml.is_file():
                 existing = openai_yaml.read_text(encoding="utf-8")
                 if existing.startswith(CODEX_MARKER):
                     if existing != CODEX_BODY:
                         if sync_codex:
-                            openai_yaml.write_text(CODEX_BODY, encoding="utf-8", newline="\n")
-                            notes.append(f"updated {openai_rel}")
+                            planned_actions.append(("update", openai_yaml))
                         else:
                             errors.append(
                                 f"{openai_rel}: stale Codex policy; run python3 scripts/validate.py --sync-codex"
                             )
-                elif "allow_implicit_invocation: false" not in existing:
+                elif not _has_codex_explicit_only_policy(existing):
                     errors.append(
-                        f"{openai_rel}: custom file missing 'allow_implicit_invocation: false'"
+                        f"{openai_rel}: custom file missing active 'policy: allow_implicit_invocation: false'"
                     )
             else:
                 if sync_codex:
-                    openai_yaml.parent.mkdir(parents=True, exist_ok=True)
-                    openai_yaml.write_text(CODEX_BODY, encoding="utf-8", newline="\n")
-                    notes.append(f"created {openai_rel}")
+                    planned_actions.append(("create", openai_yaml))
                 else:
                     errors.append(
                         f"{openai_rel}: missing Codex policy for disable-model-invocation: true; "
@@ -406,10 +465,7 @@ def _validate_skills(root: Path, sync_codex: bool, errors: list[str], notes: lis
             existing = openai_yaml.read_text(encoding="utf-8")
             if existing.startswith(CODEX_MARKER):
                 if sync_codex:
-                    openai_yaml.unlink()
-                    if not any(openai_yaml.parent.iterdir()):
-                        openai_yaml.parent.rmdir()
-                    notes.append(f"removed {openai_rel}")
+                    planned_actions.append(("remove", openai_yaml))
                 else:
                     errors.append(
                         f"{openai_rel}: stale generated Codex policy; "
@@ -417,13 +473,36 @@ def _validate_skills(root: Path, sync_codex: bool, errors: list[str], notes: lis
                     )
 
 
-def _validate_ascii_only(root: Path, errors: list[str]) -> None:
+def _iter_ascii_targets(root: Path) -> list[Path]:
+    if (root / ".git").exists():
+        res = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z"],
+            capture_output=True,
+            check=False,
+        )
+        if res.returncode == 0:
+            files = []
+            for raw_rel in res.stdout.split(b"\x00"):
+                if not raw_rel:
+                    continue
+                candidate = root / raw_rel.decode("utf-8")
+                if candidate.is_file() and not candidate.is_symlink():
+                    files.append(candidate)
+            return sorted(files)
+
+    files = []
     for path in sorted(root.rglob("*")):
-        if not path.is_file():
+        if not path.is_file() or path.is_symlink():
             continue
         rel_parts = path.relative_to(root).parts
         if any(part in SKIP_ASCII_DIRS for part in rel_parts):
             continue
+        files.append(path)
+    return files
+
+
+def _validate_ascii_only(root: Path, errors: list[str]) -> None:
+    for path in _iter_ascii_targets(root):
         if path.suffix.lower() in BINARY_SUFFIXES:
             continue
         raw = path.read_bytes()
@@ -450,20 +529,37 @@ def _validate_ascii_only(root: Path, errors: list[str]) -> None:
             )
 
 
+def _apply_codex_actions(root: Path, planned_actions: list[tuple[str, Path]]) -> list[str]:
+    notes: list[str] = []
+    for action, openai_yaml in planned_actions:
+        rel = _rel(openai_yaml, root)
+        if action in ("create", "update"):
+            openai_yaml.parent.mkdir(parents=True, exist_ok=True)
+            _write_lf(openai_yaml, CODEX_BODY)
+            notes.append(f"{'created' if action == 'create' else 'updated'} {rel}")
+        elif action == "remove":
+            openai_yaml.unlink()
+            if not any(openai_yaml.parent.iterdir()):
+                openai_yaml.parent.rmdir()
+            notes.append(f"removed {rel}")
+    return notes
+
+
 def validate_repo(root: Path, sync_codex: bool = False) -> tuple[list[str], list[str]]:
     errors: list[str] = []
-    notes: list[str] = []
+    planned_actions: list[tuple[str, Path]] = []
     _validate_manifests(root, errors)
     _validate_root_docs(root, errors)
     _validate_rules(root, errors)
-    _validate_skills(root, sync_codex, errors, notes)
+    _validate_skills(root, sync_codex, errors, planned_actions)
     _validate_ascii_only(root, errors)
+    notes = _apply_codex_actions(root, planned_actions) if sync_codex and not errors else []
     return errors, notes
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Validate skills, rules, manifests, links, size budgets, and Codex policy files."
+        description="Validate skills, rules, manifests, links, size budgets, ASCII-only, and Codex policy files."
     )
     parser.add_argument(
         "--root",

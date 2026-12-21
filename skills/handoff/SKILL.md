@@ -1,10 +1,10 @@
 ---
 name: handoff
 description: >-
-  Write a neutral, evidence-first handoff note (hard cap 300 words) to bootstrap the next
-  fresh session with live git state, user-locked constraints, verified vs. unverified gaps,
-  and the exact resume point without outgoing-agent bias. Use for /handoff (optionally with
-  a target file path or focus) when pausing a rework, milestone, or long thread.
+  Explicit invocation only. Write a neutral, evidence-first handoff note (hard cap 300 words)
+  to bootstrap the next fresh session with live git state, user-locked constraints, verified
+  vs. unverified gaps, and the exact resume point without outgoing-agent bias. Use when the
+  user explicitly runs /handoff (optionally with --out <path> or focus text).
 disable-model-invocation: true
 ---
 
@@ -14,19 +14,19 @@ Transfer **evidence and intent, not your verdict**, so a fresh session can take 
 
 Accepts optional arguments:
 - `/handoff`: emit one copy-pasteable handoff note in chat
-- `/handoff <path>`: write only the handoff note to `<path>` and confirm the path
-- `/handoff <focus>`: emphasize a specific milestone, review thread, or next target within the same word cap
+- `/handoff --out <path>`: write only the handoff note to a new file at `<path>` and confirm the path (refuse to overwrite an existing file without explicit user confirmation)
+- `/handoff <focus>`: emphasize a specific milestone, review thread, or next target within the same word cap (positional text is always `<focus>`, never a write target)
 
 ## Phase 1: Reconcile Against Ground Truth (Read-Only)
 
-Never edit code, stage, stash, commit, or "quickly fix" anything during `/handoff`. Only write a file when the caller explicitly passes `<path>`, and write only that file.
+Never edit code, stage, stash, commit, or "quickly fix" anything during `/handoff`. Only write a file when the caller explicitly passes `--out <path>`, and never overwrite an existing file without explicit confirmation.
 
 Before writing the note, inspect current workspace state:
-1. Inside Git: check `git status --short --branch`, recent commits (`git log -n 5 --oneline`), and `git diff --stat` (staged and unstaged). Separate session work from pre-existing unrelated dirty files, and flag any half-finished edit or broken intermediate state.
+1. Inside Git: check `git status --short --branch`, recent commits (`git log -n 5 --oneline`), `git diff --stat HEAD`, and `git diff --cached --stat`. Separate session work from pre-existing unrelated dirty files, and flag any half-finished edit or broken intermediate state.
 2. Locate durable artifacts on disk (plan files, PR URLs, specs, review notes) so the handoff points to paths instead of repeating their contents.
 3. If the thread was compacted or earlier turns are missing, recover intent from visible user messages and durable files; mark missing context explicitly instead of reconstructing it from guesswork.
 
-## Phase 2: Anti-Bias Rules
+## Phase 2: Anti-Bias & Safety Rules
 
 Apply every rule below while drafting:
 - **Observable facts, never verdicts:** Describe what changed on disk and what remains. Ban self-grading words ("done", "clean", "solid", "fixed", "production-ready").
@@ -35,6 +35,7 @@ Apply every rule below while drafting:
 - **Keep inconvenient evidence:** Include open review findings, failing checks, regressions, and contradictions even when they undermine your implementation.
 - **Consequential dead ends only:** Record a failed attempt only if it prevents repeated wasted work. State what was tried and observed; never declare an approach impossible.
 - **Problem before prescription:** Name the next unresolved outcome and how to verify it before suggesting a tactic. Label any suggested implementation path as provisional unless the user mandated it.
+- **No secrets:** Never include API keys, tokens, credentials, private URLs with auth params, or sensitive env values in the note or command snippets; redact them first.
 
 ## Output Contract
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,20 +19,23 @@ def _seed_valid_repo(root: Path) -> None:
     (root / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
     (root / "README.md").write_text("# Skills\n", encoding="utf-8")
     (root / "skills").mkdir()
-    (root / "rules").mkdir()
 
-    _write_json(root / "plugin.json", {"name": "skills", "version": "0.1.0", "description": "test"})
+    _write_json(root / "plugin.json", {"name": "bst", "version": "0.1.0", "description": "test"})
     _write_json(
         root / ".claude-plugin" / "plugin.json",
-        {"name": "skills", "version": "0.1.0", "description": "test"},
+        {"name": "bst", "version": "0.1.0", "description": "test"},
     )
     _write_json(
         root / ".claude-plugin" / "marketplace.json",
-        {"name": "test-mkt", "plugins": [{"name": "skills", "version": "0.1.0", "source": "./"}]},
+        {
+            "name": "test-mkt",
+            "metadata": {"version": "0.1.0"},
+            "plugins": [{"name": "bst", "version": "0.1.0", "source": "./"}],
+        },
     )
     _write_json(
         root / ".cursor-plugin" / "plugin.json",
-        {"name": "skills", "version": "0.1.0", "skills": "./skills/", "rules": "./rules/"},
+        {"name": "bst", "version": "0.1.0", "skills": "./skills/"},
     )
 
 
@@ -73,16 +77,18 @@ class ValidateTests(unittest.TestCase):
             _seed_valid_repo(root)
             _write_json(
                 root / "plugin.json",
-                {"name": "skills", "version": "0.2.0", "description": "test", "keywords": ["bad"]},
+                {"name": "bst", "version": "0.2.0", "description": "test", "keywords": ["bad"]},
             )
             errors, _ = validate.validate_repo(root)
             self.assertTrue(any("unknown top-level keys" in e for e in errors))
             self.assertTrue(any("version" in e and "does not match" in e for e in errors))
+            self.assertTrue(any("metadata.version" in e for e in errors))
 
     def test_rejects_frontmatter_in_rules_agents_md_and_over_budget_rules(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _seed_valid_repo(root)
+            (root / "rules").mkdir()
             (root / "rules" / "AGENTS.md").write_text(
                 "---\ntrigger: always_on\n---\n" + ("rule\n" * validate.MAX_RULES_LINES),
                 encoding="utf-8",
@@ -133,20 +139,45 @@ class ValidateTests(unittest.TestCase):
             self.assertEqual(notes, ["removed skills/demo-skill/agents/openai.yaml"])
             self.assertFalse((skill_dir / "agents").exists())
 
-    def test_detects_broken_link_and_name_mismatch(self) -> None:
+    def test_detects_broken_link_skill_escape_commented_codex_and_name_mismatch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _seed_valid_repo(root)
             skill_dir = root / "skills" / "folder-name"
-            skill_dir.mkdir()
+            (skill_dir / "agents").mkdir(parents=True)
+            (skill_dir / "agents" / "openai.yaml").write_text(
+                "policy:\n  # allow_implicit_invocation: false\n",
+                encoding="utf-8",
+            )
             (skill_dir / "SKILL.md").write_text(
-                "---\nname: other-name\ndescription: Broken skill.\n---\n"
-                "See [missing](references/nope.md).\n",
+                "---\nname: other-name\ndescription: Broken skill.\ndisable-model-invocation: true\n---\n"
+                "See [missing](references/nope.md) and [escape](../../README.md).\n",
                 encoding="utf-8",
             )
             errors, _ = validate.validate_repo(root)
             self.assertTrue(any("does not match folder" in e for e in errors))
             self.assertTrue(any("broken relative link" in e for e in errors))
+            self.assertTrue(any("escapes skill directory" in e for e in errors))
+            self.assertTrue(any("missing active 'policy: allow_implicit_invocation: false'" in e for e in errors))
+
+    def test_rejects_symlinked_agents_dir_before_mutating(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            skill_dir = root / "skills" / "demo-skill"
+            skill_dir.mkdir()
+            (skill_dir / "SKILL.md").write_text(
+                "---\nname: demo-skill\ndescription: Demo.\ndisable-model-invocation: true\n---\n",
+                encoding="utf-8",
+            )
+            try:
+                os.symlink(outside, skill_dir / "agents")
+            except OSError:
+                self.skipTest("symlinks unavailable in this environment")
+            errors, notes = validate.validate_repo(root, sync_codex=True)
+            self.assertTrue(any("symlinked agents/" in e for e in errors))
+            self.assertEqual(notes, [])
+            self.assertFalse((Path(outside) / "openai.yaml").exists())
 
     def test_rejects_non_ascii_characters(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

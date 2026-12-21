@@ -1,8 +1,8 @@
 {
-  "name": "skills",
-  "displayName": "skills",
+  "name": "bst",
+  "displayName": "bst",
   "version": "0.1.0",
-  "description": "Portable engineering skills and minimal guardrails for AI coding agents.",
+  "description": "Portable engineering skills for AI coding agents (anticorrosion, handoff, eyeballing).",
   "author": {
     "name": "Igor",
     "url": "https://github.com/iambtshft"

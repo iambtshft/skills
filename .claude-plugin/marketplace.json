@@ -5,14 +5,14 @@
     "url": "https://github.com/iambtshft"
   },
   "metadata": {
-    "description": "Portable engineering skills and minimal guardrails for AI coding agents.",
+    "description": "Portable engineering skills for AI coding agents (anticorrosion, handoff, eyeballing).",
     "version": "0.1.0"
   },
   "plugins": [
     {
-      "name": "skills",
+      "name": "bst",
       "source": "./",
-      "description": "Portable engineering skills and minimal guardrails for AI coding agents.",
+      "description": "Portable engineering skills for AI coding agents (anticorrosion, handoff, eyeballing).",
       "version": "0.1.0"
     }
   ]
