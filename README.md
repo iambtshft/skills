@@ -36,17 +36,17 @@ npx skills add iambtshft/skills
 
 ```text
 .
-├── AGENTS.md                       # Short repo-maintenance instructions (CI budget-capped)
-├── CLAUDE.md                       # `@AGENTS.md` single-source bridge
-├── plugin.json                     # Antigravity plugin manifest
-├── .claude-plugin/                 # Claude Code plugin + marketplace manifests
-├── .cursor-plugin/                 # Cursor plugin manifest
-├── rules/                          # Budget-capped universal invariants (`rules/AGENTS.md`)
-├── skills/                         # Canonical Agent Skills (`skills/<name>/SKILL.md`)
-├── scripts/
-│   ├── validate.py                 # Zero-dep CI validator + Codex openai.yaml generator
-│   └── test_validate.py            # Validator unit tests
-└── .github/workflows/ci.yml        # Runs validator and tests on push/PR
+|-- AGENTS.md                       # Short repo-maintenance instructions (CI budget-capped)
+|-- CLAUDE.md                       # `@AGENTS.md` single-source bridge
+|-- plugin.json                     # Antigravity plugin manifest
+|-- .claude-plugin/                 # Claude Code plugin + marketplace manifests
+|-- .cursor-plugin/                 # Cursor plugin manifest
+|-- rules/                          # Budget-capped universal invariants (`rules/AGENTS.md`)
+|-- skills/                         # Canonical Agent Skills (`skills/<name>/SKILL.md`)
+|-- scripts/
+|   |-- validate.py                 # Zero-dep CI validator + Codex openai.yaml generator
+|   `-- test_validate.py            # Validator unit tests
+`-- .github/workflows/ci.yml        # Runs validator and tests on push/PR
 ```
 
 ## Authoring Standard
@@ -54,9 +54,9 @@ npx skills add iambtshft/skills
 1. **Prose is last resort.** Escalate recurring issues up: architecture -> types -> lint/CI check -> behavioral test -> prose. Delete prose once a check enforces it.
 2. **Keep always-on rules tiny.** `rules/AGENTS.md` holds only cross-cutting invariants that apply to almost every turn, with no YAML frontmatter. Domain workflows and engineering principles belong in `skills/`.
 3. **Target skill sizes:**
-   - Principle / behavioral shift: ~10–25 lines (< 1.5 KB)
-   - Focused protocol: ~1–3 KB
-   - Full workflow with guardrails, skip conditions, and reply contract: ~3–7 KB
+   - Principle / behavioral shift: ~10-25 lines (< 1.5 KB)
+   - Focused protocol: ~1-3 KB
+   - Full workflow with guardrails, skip conditions, and reply contract: ~3-7 KB
    - Offload examples/rubrics to `references/` and deterministic tooling to `scripts/`.
 4. **Gate explicit skills cleanly.** Add `disable-model-invocation: true` to `SKILL.md` frontmatter for heavy or opinionated workflows, then run `python3 scripts/validate.py --sync-codex` so Codex receives the matching `agents/openai.yaml` policy.
 

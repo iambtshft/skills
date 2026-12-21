@@ -1,6 +1,6 @@
 # Designer Review Boards & Capture Guide
 
-Present screenshots the way a senior designer runs a design critique: **3–6 curated, labeled boards** that expose hierarchy, flow, and interactive states without flooding the reviewer's vision window.
+Present screenshots the way a senior designer runs a design critique: **3-6 curated, labeled boards** that expose hierarchy, flow, and interactive states without flooding the reviewer's vision window.
 
 ## 1. Capture Hygiene
 
@@ -14,9 +14,9 @@ Present screenshots the way a senior designer runs a design critique: **3–6 cu
 | Board | Purpose | Composition |
 | :--- | :--- | :--- |
 | **1. Overview** | Macro hierarchy, proportion, density, balance, palette | Full resting screen(s) at target viewport(s). |
-| **2. Flow Strip** | Journey continuity, layout shift, wayfinding | `3–4` sequential steps stitched **left to right** with headers (e.g., `1. Empty -> 2. Open Select -> 3. Filled -> 4. Error`). |
+| **2. Flow Strip** | Journey continuity, layout shift, wayfinding | `3-4` sequential steps stitched **left to right** with headers (e.g., `1. Empty -> 2. Open Select -> 3. Filled -> 4. Error`). |
 | **3. Component & State Sheet** | Hidden interactive and edge states | Labeled `2x2` or `3x2` grid: open selects/dropdowns/popovers, dialogs/drawers, hover/focus/disabled states, long-string truncation, empty/loading/error, light/dark. |
-| **4. Motion Contact Sheet** *(when animated)* | Mid-transition bugs invisible in resting shots | `6x3` frame grid (`~30–60 ms/frame`) catching mid-transition overlap, post-tap control drift under finger/cursor, backdrop flashes, and abrupt scale/opacity pops. |
+| **4. Motion Contact Sheet** *(when animated)* | Mid-transition bugs invisible in resting shots | `6x3` frame grid (`~30-60 ms/frame`) catching mid-transition overlap, post-tap control drift under finger/cursor, backdrop flashes, and abrupt scale/opacity pops. |
 
 ## 3. Layering Large & Responsive UIs
 

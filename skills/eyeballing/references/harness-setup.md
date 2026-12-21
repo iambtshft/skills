@@ -6,11 +6,11 @@
 
 Resolve the reviewer backend in this order, never crashing when optional tools are absent:
 
-1. **Tier 2 — User-configured external CLI council (`~/.agents/eyeballing.md`, `%USERPROFILE%\.agents\eyeballing.md` on Windows, or `.agents/eyeballing.md`):**
+1. **Tier 2: User-configured external CLI council (`~/.agents/eyeballing.md`, `%USERPROFILE%\.agents\eyeballing.md` on Windows, or `.agents/eyeballing.md`):**
    - Active only when the config file exists and its declared CLI(s) are available on `PATH`.
    - Always invoke reviewers cold (no `--resume` / `--keep-session`), read-only, with working directory set to the isolated evidence directory so source code and prior rounds cannot leak.
    - **Quota / rate-limit fallback:** If the configured primary model fails due to quota or rate limit, immediately run the configured `fallback` (prefer 2 parallel diverse reviewers over silently downgrading to a single weaker model), aggregate their scores (`Category | Model A | Model B | Mean | Spread`), cold-triage disagreements against the pixels, and disclose the fallback in the report header.
-2. **Tier 1 — Native cold subagent(s) (zero-config default):**
+2. **Tier 1: Native cold subagent(s) (zero-config default):**
    - Spawn 1 (Cold review / Standard polish) or 2 parallel (Heavy / Rework) fresh read-only vision-capable subagents via the active harness:
      - **Claude Code:** `Agent` (`subagent_type: "general-purpose"`, read-only brief)
      - **Antigravity:** `invoke_subagent` (`TypeName: "research"`)
@@ -18,7 +18,7 @@ Resolve the reviewer backend in this order, never crashing when optional tools a
      - **Codex:** `spawn_agent`
      - **OpenCode:** `task` (`subagent_type: "general"`)
    - Pass ONLY the Context Card, rubric prompt from [rubric.md](rubric.md), and paths inside the isolated evidence directory.
-3. **Tier 0 — Single-session self-review fallback:**
+3. **Tier 0: Single-session self-review fallback:**
    - Used when the user requests `self`, or when the harness has no vision-capable subagent tool.
    - Follow the exact same Context Card, boards, and 8-category rubric, and label the output header: `Single-session self-review (not blind-isolated)`.
 

@@ -148,6 +148,15 @@ class ValidateTests(unittest.TestCase):
             self.assertTrue(any("does not match folder" in e for e in errors))
             self.assertTrue(any("broken relative link" in e for e in errors))
 
+    def test_rejects_non_ascii_characters(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            (root / "README.md").write_text("Range: 1\u20132 \u2014 bad\n", encoding="utf-8")
+            errors, _ = validate.validate_repo(root)
+            self.assertTrue(any("U+2013" in e and "README.md:1:" in e for e in errors))
+            self.assertTrue(any("U+2014" in e and "README.md:1:" in e for e in errors))
+
 
 if __name__ == "__main__":
     unittest.main()

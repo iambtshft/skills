@@ -23,6 +23,25 @@ FENCE_RE = re.compile(r"(?m)^([`~]{3,})[^\n]*\n.*?^\1[ \t]*$", re.DOTALL)
 INLINE_CODE_RE = re.compile(r"`+[^`]*`+")
 EXTERNAL_SCHEMES = ("http://", "https://", "mailto:", "tel:", "customization://")
 
+SKIP_ASCII_DIRS = frozenset({".git", "__pycache__", "node_modules", ".pytest_cache"})
+BINARY_SUFFIXES = frozenset({
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+    ".ico",
+    ".mp4",
+    ".mov",
+    ".pdf",
+    ".ttf",
+    ".otf",
+    ".woff",
+    ".woff2",
+    ".zip",
+})
+MAX_ASCII_ERRORS_PER_FILE = 10
+
 ANTIGRAVITY_PLUGIN_KEYS = frozenset({
     "name",
     "displayName",
@@ -398,6 +417,39 @@ def _validate_skills(root: Path, sync_codex: bool, errors: list[str], notes: lis
                     )
 
 
+def _validate_ascii_only(root: Path, errors: list[str]) -> None:
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        rel_parts = path.relative_to(root).parts
+        if any(part in SKIP_ASCII_DIRS for part in rel_parts):
+            continue
+        if path.suffix.lower() in BINARY_SUFFIXES:
+            continue
+        raw = path.read_bytes()
+        if b"\x00" in raw:
+            continue
+        rel = _rel(path, root)
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            errors.append(f"{rel}: non-UTF-8 text file: {exc}")
+            continue
+        reported = 0
+        for lineno, line in enumerate(text.splitlines(), 1):
+            for col, ch in enumerate(line, 1):
+                if ord(ch) > 127:
+                    if reported < MAX_ASCII_ERRORS_PER_FILE:
+                        errors.append(
+                            f"{rel}:{lineno}:{col}: non-ASCII character U+{ord(ch):04X}; replace with basic ASCII"
+                        )
+                    reported += 1
+        if reported > MAX_ASCII_ERRORS_PER_FILE:
+            errors.append(
+                f"{rel}: ... and {reported - MAX_ASCII_ERRORS_PER_FILE} more non-ASCII character(s)"
+            )
+
+
 def validate_repo(root: Path, sync_codex: bool = False) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     notes: list[str] = []
@@ -405,6 +457,7 @@ def validate_repo(root: Path, sync_codex: bool = False) -> tuple[list[str], list
     _validate_root_docs(root, errors)
     _validate_rules(root, errors)
     _validate_skills(root, sync_codex, errors, notes)
+    _validate_ascii_only(root, errors)
     return errors, notes
 
 

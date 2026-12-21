@@ -13,10 +13,10 @@ disable-model-invocation: true
 Post-implementation structural cleanup pass (`Build -> Tests pass -> /anticorrosion [focus] -> Verify -> Commit`). Audits recent changes through 3 focused lenses and directly applies simplifications that delete complexity rather than rearranging it.
 
 Accepts optional arguments:
-- `/anticorrosion` — review uncommitted changes (or branch diff / last commit if working tree is clean)
-- `/anticorrosion focus on <area>` — bias all lenses toward a specific concern
-- `/anticorrosion <base..HEAD | paths>` — target an explicit git range or file set
-- `/anticorrosion --audit` — report prioritized findings and concrete remedies without editing files
+- `/anticorrosion`: review uncommitted changes (or branch diff / last commit if working tree is clean)
+- `/anticorrosion focus on <area>`: bias all lenses toward a specific concern
+- `/anticorrosion <base..HEAD | paths>`: target an explicit git range or file set
+- `/anticorrosion --audit`: report prioritized findings and concrete remedies without editing files
 
 ## Phase 1: Scope & Context
 

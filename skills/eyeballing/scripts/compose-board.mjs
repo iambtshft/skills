@@ -241,7 +241,7 @@ function writeFallbackPanels({ items, fallbackDir, title }) {
     fs.copyFileSync(item.path, destPath);
     files.push(destPath);
     const roleNote = item.role ? ` (${item.role})` : "";
-    indexLines.push(`- \`${destName}\` — ${item.label}${roleNote}`);
+    indexLines.push(`- \`${destName}\` - ${item.label}${roleNote}`);
   });
   const indexPath = path.join(fallbackDir, "board-index.md");
   fs.writeFileSync(indexPath, indexLines.join("\n") + "\n", "utf8");
@@ -477,7 +477,7 @@ export function stageBlindAB({
         ],
         cols: 2,
         outPath: outFile,
-        title: `Blind Comparison — ${pair.slug}`,
+        title: `Blind Comparison - ${pair.slug}`,
         maxPanelWidth: 1200,
         forceNoNative,
       });
@@ -693,7 +693,7 @@ function main(argv) {
       return {
         label: `REFERENCE: ${parsed.label}`,
         path: parsed.path,
-        role: "REFERENCE — benchmark only",
+        role: "REFERENCE - benchmark only",
         prefix: "ref",
         headerBg: REF_HEADER_BG,
         headerFg: REF_HEADER_FG,

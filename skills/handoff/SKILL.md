@@ -13,9 +13,9 @@ disable-model-invocation: true
 Transfer **evidence and intent, not your verdict**, so a fresh session can take over from ground truth without inheriting sunk-cost bias.
 
 Accepts optional arguments:
-- `/handoff` — emit one copy-pasteable handoff note in chat
-- `/handoff <path>` — write only the handoff note to `<path>` and confirm the path
-- `/handoff <focus>` — emphasize a specific milestone, review thread, or next target within the same word cap
+- `/handoff`: emit one copy-pasteable handoff note in chat
+- `/handoff <path>`: write only the handoff note to `<path>` and confirm the path
+- `/handoff <focus>`: emphasize a specific milestone, review thread, or next target within the same word cap
 
 ## Phase 1: Reconcile Against Ground Truth (Read-Only)
 
@@ -38,7 +38,7 @@ Apply every rule below while drafting:
 
 ## Output Contract
 
-- **Length:** Target **150–250 words**, hard cap **300 words**. Count words before emitting and cut repetition first.
+- **Length:** Target **150-250 words**, hard cap **300 words**. Count words before emitting and cut repetition first.
 - **Pointers over dumps:** Reference plan paths, commits, and `path:line` anchors; never paste diffs, code blocks, or plan summaries already on disk.
 - **Format:** Emit a single self-contained Markdown block with no surrounding chatter. Omit empty sections.
 

@@ -1,6 +1,6 @@
 # Eyeballing Rubric, Anchors & Reviewer Prompts
 
-## 1. Unified 8-Category Rubric (`0.0–10.0`, 0.1 Precision)
+## 1. Unified 8-Category Rubric (`0.0-10.0`, 0.1 Precision)
 
 | Category | What It Evaluates |
 | :--- | :--- |
@@ -16,12 +16,12 @@
 
 ### Fixed Score Anchors
 
-- `0.0–4.9`: Broken layout, severe legibility failure, or confusing flow blocking routine tasks.
-- `5.0–6.4`: Functional but visibly rough, inconsistent, cramped, or dated.
-- `6.5–7.4`: Solid baseline with noticeable rough edges, visual clutter, or uneven polish.
-- `7.5–8.2`: Clean, cohesive product UI with concrete high-leverage improvement opportunities.
-- `8.3–8.9`: Crisp, refined, production-grade craft rivaling top-tier tools in its category.
-- `9.0–10.0`: Benchmark-level craft across every sampled view and interactive state.
+- `0.0-4.9`: Broken layout, severe legibility failure, or confusing flow blocking routine tasks.
+- `5.0-6.4`: Functional but visibly rough, inconsistent, cramped, or dated.
+- `6.5-7.4`: Solid baseline with noticeable rough edges, visual clutter, or uneven polish.
+- `7.5-8.2`: Clean, cohesive product UI with concrete high-leverage improvement opportunities.
+- `8.3-8.9`: Crisp, refined, production-grade craft rivaling top-tier tools in its category.
+- `9.0-10.0`: Benchmark-level craft across every sampled view and interactive state.
 
 Mark properties screenshots cannot prove (keyboard tab order, screen-reader labels, exact WCAG contrast ratios) as **verification questions** rather than guessed deductions.
 
