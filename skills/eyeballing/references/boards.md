@@ -7,7 +7,7 @@ Present screenshots the way a senior designer runs a design critique: **3–6 cu
 - **Realistic data + edge stress:** Use fixture/mock data with real-length names, multi-line strings, numbers, and timestamps (never `"Test 1"` or `Lorem ipsum`). Never capture live credentials or mutate production state.
 - **Deterministic frames:** Lock viewport dimensions, scale factor (DPR), theme, and wait for fonts, images, and transitions to settle before grabbing resting shots.
 - **Matched A/B pairs:** Between Round `N-1` and Round `N`, capture identical routes, fixture data, viewports, scale factor, and theme.
-- **Isolated evidence folder:** Store raw captures and private unmask JSONs in an untracked scratch folder outside the reviewed workspace (e.g., `/tmp/eyeballing-<slug>/raw-r<N>/`). Pass only the isolated evidence directory to reviewers.
+- **Isolated evidence folder:** Store raw captures and private unmask JSONs in an untracked OS temp directory outside the reviewed workspace (e.g., `/tmp/eyeballing-<slug>/raw-r<N>/` on macOS/Linux or `%TEMP%\eyeballing-<slug>\raw-r<N>\` on Windows). Pass only the isolated evidence directory to reviewers.
 
 ## 2. The Four Core Boards
 
@@ -61,13 +61,13 @@ node scripts/compose-board.mjs ref-vs-ui \
   --out /tmp/eb/evidence/ref-compare-01.png \
   --fallback-dir /tmp/eb/evidence/ref-compare
 
-# Shuffled Blind A/B staging (unmask JSON strictly outside evidence dir)
+# Shuffled Blind A/B staging (unmask JSON strictly outside evidence dir; `slug=before|after` works on Windows & POSIX)
 node scripts/compose-board.mjs ab \
   --evidence-dir /tmp/eb/ab-evidence \
   --unmask-out /tmp/eb/private-unmask.json \
   --stitch \
-  --pair "home:/tmp/eb/raw-r1/home.png:/tmp/eb/raw-r2/home.png" \
-  --pair "states:/tmp/eb/raw-r1/states.png:/tmp/eb/raw-r2/states.png"
+  --pair "home=/tmp/eb/raw-r1/home.png|/tmp/eb/raw-r2/home.png" \
+  --pair "states=/tmp/eb/raw-r1/states.png|/tmp/eb/raw-r2/states.png"
 
 # Motion 6x3 contact sheet from a recorded clip
 node scripts/compose-board.mjs motion \

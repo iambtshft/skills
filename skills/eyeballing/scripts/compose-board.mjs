@@ -4,6 +4,9 @@ import { createHash, randomInt } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { fileURLToPath } from "node:url";
+
+const IS_WINDOWS = process.platform === "win32";
 
 const CANVAS_BG = "#14171d";
 const BORDER_COLOR = "#2d333f";
@@ -16,7 +19,11 @@ const UI_HEADER_FG = "#d2ecff";
 const AB_HEADER_BG = "#232836";
 const AB_HEADER_FG = "#e6edf3";
 
-function commandExists(cmd, versionFlags = ["-version", "--version"]) {
+function commandExists(cmd, versionFlags = ["-version", "--version"], { isCliShim = false } = {}) {
+  if (IS_WINDOWS && isCliShim) {
+    const where = spawnSync("where.exe", [cmd], { encoding: "utf8", timeout: 4000 });
+    return !where.error && where.status === 0;
+  }
   for (const flag of versionFlags) {
     const res = spawnSync(cmd, [flag], { encoding: "utf8", timeout: 4000 });
     if (!res.error && res.status === 0) return true;
@@ -28,9 +35,10 @@ export function probeBackends({ forceNone = false } = {}) {
   if (forceNone) {
     return { magick: null, ffmpeg: null, ffprobe: null, font: null, node: process.version };
   }
+  // Never probe `convert` on Windows: `System32\convert.exe` is the FAT-to-NTFS disk utility.
   const magick = commandExists("magick", ["-version"])
     ? "magick"
-    : commandExists("convert", ["-version"])
+    : !IS_WINDOWS && commandExists("convert", ["-version"])
       ? "convert"
       : null;
   const ffmpeg = commandExists("ffmpeg", ["-version"]) ? "ffmpeg" : null;
@@ -47,10 +55,10 @@ export function probeEnvironment({
   const clis = forceNone
     ? { claude: false, codex: false, agy: false, gemini: false }
     : {
-        claude: commandExists("claude", ["--version"]),
-        codex: commandExists("codex", ["--version"]),
-        agy: commandExists("agy", ["--version"]),
-        gemini: commandExists("gemini", ["--version"]),
+        claude: commandExists("claude", ["--version"], { isCliShim: true }),
+        codex: commandExists("codex", ["--version"], { isCliShim: true }),
+        agy: commandExists("agy", ["--version"], { isCliShim: true }),
+        gemini: commandExists("gemini", ["--version"], { isCliShim: true }),
       };
 
   const missingOptional = [];
@@ -58,19 +66,28 @@ export function probeEnvironment({
     missingOptional.push({
       dep: "imagemagick",
       impact: "Labeled board stitching (strip, grid, ref-vs-ui, ab --stitch) falls back to ffmpeg or individual files",
-      install: { macos: "brew install imagemagick", linux: "sudo apt install imagemagick" },
+      install: {
+        macos: "brew install imagemagick",
+        linux: "sudo apt install imagemagick",
+        windows: "winget install ImageMagick.ImageMagick",
+      },
     });
   }
   if (!board.ffmpeg || !board.ffprobe) {
     missingOptional.push({
       dep: "ffmpeg",
       impact: "Motion 6x3 contact sheets unavailable (static boards unaffected)",
-      install: { macos: "brew install ffmpeg", linux: "sudo apt install ffmpeg" },
+      install: {
+        macos: "brew install ffmpeg",
+        linux: "sudo apt install ffmpeg",
+        windows: "winget install Gyan.FFmpeg",
+      },
     });
   }
 
   const resolvedConfig = path.resolve(configPath);
   return {
+    platform: process.platform,
     node: board.node,
     board: {
       magick: board.magick,
@@ -99,6 +116,8 @@ function runOrThrow(cmd, args) {
   return res.stdout;
 }
 
+const WIN_FONTS_DIR = path.join(process.env.WINDIR || "C:\\Windows", "Fonts");
+
 const CANDIDATE_FONTS = [
   "/System/Library/Fonts/SFNS.ttf",
   "/System/Library/Fonts/Helvetica.ttc",
@@ -107,8 +126,8 @@ const CANDIDATE_FONTS = [
   "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
   "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
   "/usr/share/fonts/TTF/DejaVuSans.ttf",
-  "C:\\Windows\\Fonts\\segoeui.ttf",
-  "C:\\Windows\\Fonts\\arial.ttf",
+  path.join(WIN_FONTS_DIR, "segoeui.ttf"),
+  path.join(WIN_FONTS_DIR, "arial.ttf"),
 ];
 
 // Homebrew ImageMagick on macOS often ships with an empty `type.xml`, failing unless `-font` is explicit.
@@ -152,26 +171,49 @@ function parseLabeledInput(raw) {
   return { label, path: filePath };
 }
 
-function parsePair(raw) {
-  let slug;
-  let beforeRaw;
-  let afterRaw;
+export function splitPairSpec(raw) {
   if (raw.includes("|") && raw.includes("=")) {
     const eq = raw.indexOf("=");
-    slug = raw.slice(0, eq).trim();
+    const slug = raw.slice(0, eq).trim();
     const rest = raw.slice(eq + 1);
     const bar = rest.indexOf("|");
-    beforeRaw = rest.slice(0, bar).trim();
-    afterRaw = rest.slice(bar + 1).trim();
-  } else {
-    const parts = raw.split(":");
-    if (parts.length !== 3) {
-      throw new Error(
-        `Expected '--pair slug:before.png:after.png' or 'slug=before.png|after.png', got: ${raw}`
-      );
-    }
-    [slug, beforeRaw, afterRaw] = parts.map((p) => p.trim());
+    return {
+      slug,
+      beforeRaw: rest.slice(0, bar).trim(),
+      afterRaw: rest.slice(bar + 1).trim(),
+    };
   }
+  const firstColon = raw.indexOf(":");
+  if (firstColon > 0) {
+    const slug = raw.slice(0, firstColon).trim();
+    const rest = raw.slice(firstColon + 1);
+    // Split on ':' that is NOT a Windows drive-letter colon (e.g. `C:\` or `C:/`).
+    const sepIndices = [];
+    for (let i = 0; i < rest.length; i += 1) {
+      if (rest[i] !== ":") continue;
+      const isDriveColon =
+        i >= 1 &&
+        /[A-Za-z]/.test(rest[i - 1]) &&
+        (i === 1 || rest[i - 2] === ":") &&
+        (rest[i + 1] === "\\" || rest[i + 1] === "/");
+      if (!isDriveColon) sepIndices.push(i);
+    }
+    if (sepIndices.length === 1) {
+      const sep = sepIndices[0];
+      return {
+        slug,
+        beforeRaw: rest.slice(0, sep).trim(),
+        afterRaw: rest.slice(sep + 1).trim(),
+      };
+    }
+  }
+  throw new Error(
+    `Expected '--pair slug=before.png|after.png' or 'slug:before.png:after.png', got: ${raw}`
+  );
+}
+
+function parsePair(raw) {
+  const { slug, beforeRaw, afterRaw } = splitPairSpec(raw);
   if (!slug || !beforeRaw || !afterRaw) {
     throw new Error(`Incomplete --pair specification: ${raw}`);
   }
@@ -723,7 +765,7 @@ function main(argv) {
 }
 
 const isEntrypoint =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 
 if (isEntrypoint) {
   try {

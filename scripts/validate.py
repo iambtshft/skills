@@ -117,8 +117,12 @@ def iter_relative_links(markdown_text: str) -> list[str]:
     return targets
 
 
+def _rel(path: Path, root: Path) -> str:
+    return path.relative_to(root).as_posix()
+
+
 def _check_links(md_path: Path, root: Path, errors: list[str]) -> None:
-    rel = md_path.relative_to(root)
+    rel = _rel(md_path, root)
     text = md_path.read_text(encoding="utf-8")
     resolved_root = root.resolve()
     for target in iter_relative_links(text):
@@ -133,7 +137,7 @@ def _check_links(md_path: Path, root: Path, errors: list[str]) -> None:
 
 
 def _load_json(path: Path, root: Path, errors: list[str]) -> dict | None:
-    rel = path.relative_to(root)
+    rel = _rel(path, root)
     if not path.is_file():
         errors.append(f"missing required manifest: {rel}")
         return None
@@ -302,7 +306,7 @@ def _validate_skills(root: Path, sync_codex: bool, errors: list[str], notes: lis
         raw = skill_md.read_bytes()
         text = raw.decode("utf-8")
         lines = text.splitlines()
-        rel = skill_md.relative_to(root)
+        rel = _rel(skill_md, root)
 
         if len(lines) > MAX_SKILL_LINES:
             errors.append(
@@ -352,30 +356,31 @@ def _validate_skills(root: Path, sync_codex: bool, errors: list[str], notes: lis
                 _check_links(ref_md, root, errors)
 
         openai_yaml = entry / "agents" / "openai.yaml"
+        openai_rel = _rel(openai_yaml, root)
         if explicit_only:
             if openai_yaml.is_file():
                 existing = openai_yaml.read_text(encoding="utf-8")
                 if existing.startswith(CODEX_MARKER):
                     if existing != CODEX_BODY:
                         if sync_codex:
-                            openai_yaml.write_text(CODEX_BODY, encoding="utf-8")
-                            notes.append(f"updated {openai_yaml.relative_to(root)}")
+                            openai_yaml.write_text(CODEX_BODY, encoding="utf-8", newline="\n")
+                            notes.append(f"updated {openai_rel}")
                         else:
                             errors.append(
-                                f"{openai_yaml.relative_to(root)}: stale Codex policy; run python3 scripts/validate.py --sync-codex"
+                                f"{openai_rel}: stale Codex policy; run python3 scripts/validate.py --sync-codex"
                             )
                 elif "allow_implicit_invocation: false" not in existing:
                     errors.append(
-                        f"{openai_yaml.relative_to(root)}: custom file missing 'allow_implicit_invocation: false'"
+                        f"{openai_rel}: custom file missing 'allow_implicit_invocation: false'"
                     )
             else:
                 if sync_codex:
                     openai_yaml.parent.mkdir(parents=True, exist_ok=True)
-                    openai_yaml.write_text(CODEX_BODY, encoding="utf-8")
-                    notes.append(f"created {openai_yaml.relative_to(root)}")
+                    openai_yaml.write_text(CODEX_BODY, encoding="utf-8", newline="\n")
+                    notes.append(f"created {openai_rel}")
                 else:
                     errors.append(
-                        f"{openai_yaml.relative_to(root)}: missing Codex policy for disable-model-invocation: true; "
+                        f"{openai_rel}: missing Codex policy for disable-model-invocation: true; "
                         "run python3 scripts/validate.py --sync-codex"
                     )
         elif openai_yaml.is_file():
@@ -385,10 +390,10 @@ def _validate_skills(root: Path, sync_codex: bool, errors: list[str], notes: lis
                     openai_yaml.unlink()
                     if not any(openai_yaml.parent.iterdir()):
                         openai_yaml.parent.rmdir()
-                    notes.append(f"removed {openai_yaml.relative_to(root)}")
+                    notes.append(f"removed {openai_rel}")
                 else:
                     errors.append(
-                        f"{openai_yaml.relative_to(root)}: stale generated Codex policy; "
+                        f"{openai_rel}: stale generated Codex policy; "
                         "run python3 scripts/validate.py --sync-codex"
                     )
 

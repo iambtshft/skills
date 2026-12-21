@@ -6,7 +6,7 @@
 
 Resolve the reviewer backend in this order, never crashing when optional tools are absent:
 
-1. **Tier 2 — User-configured external CLI council (`~/.agents/eyeballing.md` or `.agents/eyeballing.md`):**
+1. **Tier 2 — User-configured external CLI council (`~/.agents/eyeballing.md`, `%USERPROFILE%\.agents\eyeballing.md` on Windows, or `.agents/eyeballing.md`):**
    - Active only when the config file exists and its declared CLI(s) are available on `PATH`.
    - Always invoke reviewers cold (no `--resume` / `--keep-session`), read-only, with working directory set to the isolated evidence directory so source code and prior rounds cannot leak.
    - **Quota / rate-limit fallback:** If the configured primary model fails due to quota or rate limit, immediately run the configured `fallback` (prefer 2 parallel diverse reviewers over silently downgrading to a single weaker model), aggregate their scores (`Category | Model A | Model B | Mean | Spread`), cold-triage disagreements against the pixels, and disclose the fallback in the report header.
@@ -36,7 +36,7 @@ Triggered automatically on the first run when `~/.agents/eyeballing.md` does not
    - `config`: whether `~/.agents/eyeballing.md` exists.
    - `missingOptional`: missing optional deps (`imagemagick`, `ffmpeg`) with exact impact and OS install commands.
 2. **Present findings and ask once (never install packages silently):**
-   - **Board dependencies:** If `imagemagick` or `ffmpeg` is missing, summarize the exact impact (`imagemagick` enables stitched labeled boards; `ffmpeg` enables `6x3` motion sheets) and ask whether to install them (giving the exact command, e.g. `brew install imagemagick ffmpeg` / `sudo apt install imagemagick ffmpeg`) or proceed with individual-panel fallback (`fallback-copy`).
+   - **Board dependencies:** If `imagemagick` or `ffmpeg` is missing, summarize the exact impact (`imagemagick` enables stitched labeled boards; `ffmpeg` enables `6x3` motion sheets) and ask whether to install them (giving the OS-appropriate command: `brew install imagemagick ffmpeg` on macOS, `sudo apt install imagemagick ffmpeg` on Linux, or `winget install ImageMagick.ImageMagick Gyan.FFmpeg` on Windows) or proceed with individual-panel fallback (`fallback-copy`).
    - **Reviewer backend:** Recommend **Tier 1 (native cold subagents)** if no external CLIs are installed or the user prefers zero extra setup; if external vision CLIs are installed, offer a clean primary + quota-limit fallback council (or native subagents).
    - **Default preferences:** Confirm default `target_score` (default `8.5`) and default viewport preference (`auto` recommended).
 3. **Write `~/.agents/eyeballing.md` after confirmation** (so future runs skip this setup flow automatically):

@@ -6,7 +6,13 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { composePanels, probeBackends, probeEnvironment, stageBlindAB } from "./compose-board.mjs";
+import {
+  composePanels,
+  probeBackends,
+  probeEnvironment,
+  splitPairSpec,
+  stageBlindAB,
+} from "./compose-board.mjs";
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "compose-board.mjs");
 
@@ -177,7 +183,31 @@ test("probeEnvironment reports config presence and missing optional deps cleanly
     fs.writeFileSync(missingConfig, "# Eyeballing Config\nmode: native-subagent\n", "utf8");
     const envPresent = probeEnvironment({ forceNone: true, configPath: missingConfig });
     assert.equal(envPresent.config.exists, true);
+    assert.ok(envMissing.missingOptional.every((m) => m.install.windows));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("splitPairSpec handles POSIX, pipe-delimited, and Windows drive-letter paths", () => {
+  assert.deepEqual(splitPairSpec("home=/tmp/a.png|/tmp/b.png"), {
+    slug: "home",
+    beforeRaw: "/tmp/a.png",
+    afterRaw: "/tmp/b.png",
+  });
+  assert.deepEqual(splitPairSpec("home=C:\\tmp\\a.png|D:\\tmp\\b.png"), {
+    slug: "home",
+    beforeRaw: "C:\\tmp\\a.png",
+    afterRaw: "D:\\tmp\\b.png",
+  });
+  assert.deepEqual(splitPairSpec("home:C:\\tmp\\a.png:D:\\tmp\\b.png"), {
+    slug: "home",
+    beforeRaw: "C:\\tmp\\a.png",
+    afterRaw: "D:\\tmp\\b.png",
+  });
+  assert.deepEqual(splitPairSpec("home:/tmp/a.png:/tmp/b.png"), {
+    slug: "home",
+    beforeRaw: "/tmp/a.png",
+    afterRaw: "/tmp/b.png",
+  });
 });
