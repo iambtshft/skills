@@ -43,6 +43,7 @@ npx skills add iambtshft/skills
 |-- scripts/
 |   |-- validate.py                 # Zero-dep CI validator + Codex openai.yaml generator
 |   `-- test_validate.py            # Validator unit tests
+|-- tests/                          # Skill script unit tests (kept outside skills/ installs)
 `-- .github/workflows/ci.yml        # Runs validator and tests on Ubuntu, macOS, and Windows
 ```
 
@@ -80,5 +81,5 @@ Name the exact evidence or format to return.
 python3 scripts/validate.py                            # Check manifests, frontmatter, links, budgets, ASCII, Codex policy
 python3 scripts/validate.py --sync-codex               # Generate/prune skills/*/agents/openai.yaml
 python3 -m unittest discover -s scripts -p 'test_*.py' # Validator unit tests
-node --test skills/*/scripts/*.test.mjs                # Skill script unit tests
+node --test tests/**/*.test.mjs                        # Skill script unit tests
 ```

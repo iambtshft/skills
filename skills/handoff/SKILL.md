@@ -22,7 +22,7 @@ Accepts optional arguments:
 Never edit code, stage, stash, commit, or "quickly fix" anything during `/handoff`. Only write a file when the caller explicitly passes `--out <path>`, and never overwrite an existing file without explicit confirmation.
 
 Before writing the note, inspect current workspace state:
-1. Inside Git: check `git status --short --branch`, recent commits (`git log -n 5 --oneline`), `git diff --stat HEAD`, and `git diff --cached --stat`. Separate session work from pre-existing unrelated dirty files, and flag any half-finished edit or broken intermediate state.
+1. Inside Git: check `git status --short --branch` and `git diff --cached --stat`. When `HEAD` exists (not an unborn branch), also inspect `git log -n 5 --oneline` and `git diff --stat HEAD`. Separate session work from pre-existing unrelated dirty files, and flag any half-finished edit or broken intermediate state.
 2. Locate durable artifacts on disk (plan files, PR URLs, specs, review notes) so the handoff points to paths instead of repeating their contents.
 3. If the thread was compacted or earlier turns are missing, recover intent from visible user messages and durable files; mark missing context explicitly instead of reconstructing it from guesswork.
 

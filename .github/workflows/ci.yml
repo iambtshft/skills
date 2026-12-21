@@ -26,6 +26,9 @@ jobs:
       - name: Install native image backends (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y imagemagick fonts-dejavu-core ffmpeg
+      - name: Install native image backends (macOS)
+        if: runner.os == 'macOS'
+        run: brew install imagemagick ffmpeg
       - name: Run repository validator
         shell: bash
         run: python scripts/validate.py
@@ -34,4 +37,17 @@ jobs:
         run: python -m unittest discover -s scripts -p 'test_*.py'
       - name: Run skill script tests
         shell: bash
-        run: node --test skills/*/scripts/*.test.mjs
+        run: node --test tests/eyeballing/compose-board.test.mjs
+      - name: Smoke test installed skill tree outside repository
+        shell: bash
+        run: |
+          TMP_INSTALL="$(mktemp -d)"
+          trap 'rm -rf "$TMP_INSTALL"' EXIT
+          cp -R skills/eyeballing "$TMP_INSTALL/eyeballing"
+          test -f "$TMP_INSTALL/eyeballing/agents/openai.yaml"
+          test ! -f "$TMP_INSTALL/eyeballing/scripts/compose-board.test.mjs"
+          node "$TMP_INSTALL/eyeballing/scripts/compose-board.mjs" probe >/dev/null
+          if [ "${{ runner.os }}" != "Windows" ]; then
+            ln -s "$TMP_INSTALL/eyeballing" "$TMP_INSTALL/eyeballing-link"
+            node "$TMP_INSTALL/eyeballing-link/scripts/compose-board.mjs" probe >/dev/null
+          fi

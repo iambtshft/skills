@@ -73,7 +73,7 @@ Use `node "<skill-dir>/scripts/compose-board.mjs"` (zero-dependency Node `.mjs`)
 
 Load [references/rubric.md](references/rubric.md) for the unified 8-category rubric, fixed score anchors, Motivated-UI anti-slop rules, and modality ergonomics, and [references/harness-setup.md](references/harness-setup.md) for reviewer dispatch:
 
-- **Default (zero config):** Spawn 1 (or 2 parallel for Heavy/rework) fresh, read-only, vision-capable native subagents. If subagents lack vision or are unavailable, fall back to a disclosed single-session self-review.
+- **Default (zero config):** Spawn 1 (Cold review / polish) or 2 parallel (rework or multi-screen runs) fresh, read-only, vision-capable native subagents. If subagents lack vision or are unavailable, fall back to a disclosed single-session self-review.
 - **Optional CLI council:** If user-owned `~/.agents/eyeballing.md` exists, use the configured read-only primary/council CLIs and automatic quota-limit fallback; always disclose which reviewers ran.
 - **Hard blinding rules:** Never pass prior round scores, author excuses, planned fix lists, or source code (unless explicitly asked) into visual reviewers. Never resume or reuse a visual reviewer session across rounds.
 
@@ -83,11 +83,11 @@ In `review` or `self` track, stop after Section 4 and emit the report.
 
 In `polish` or `rework`, record baseline build/test status before editing, maintain a private **Decision Ledger** (`Decision | Round | Before -> After | Why`) never shown to reviewers, and enforce these hard brakes:
 
-1. **8.5+ plateau ceiling:** Stop when the overall mean reaches `>= 8.5` with zero usability/layout blockers (unless the user set a higher bar or a reference still visibly leads).
-2. **Oscillation brake:** If a round proposes reversing an accepted Decision Ledger entry, reject the reversal and record an oscillation. Two oscillations on the same area -> stop immediately (ship if `>= 8.3`; escalate to `rework` if `< 8.3`).
+1. **8.5+ plateau ceiling:** Stop when the overall mean reaches `>= 8.5` (for split `Desktop | Mobile` runs, both columns must reach `>= 8.5`) with zero usability/layout blockers (unless the user set a higher bar or a reference still visibly leads).
+2. **Oscillation brake:** If a round proposes reversing an accepted Decision Ledger entry, reject the reversal and record an oscillation. Two oscillations on the same area -> stop immediately (ship if `>= 8.3`; if `< 8.3`, stop polishing and present 2-3 structural rework options for user sign-off, same as rule 3).
 3. **Diminishing delta or broken skeleton:** If overall gain is `<= +0.1`, blind A/B returns `Tie`/mixed regressions, or a reviewer flags a broken layout/IA -> **stop micropolishing**. In `polish`, do not silently rewrite IA; isolate the 1-2 stuck screens and present 2-3 concrete structural rework options for user sign-off.
 4. **Hard round cap:** Max 3 rounds total (R1 baseline + up to 2 matched blind A/B rounds).
-5. **Blind A/B & safe rollback:** On R2+, capture strictly matched screens (same route, fixture data, viewport, theme), stage via `compose-board.mjs ab` into a fresh empty evidence dir, run cold reviewers blind on `Variant A` vs. `Variant B`, and unmask in the parent. If a screen regresses, undo **only your own edits from that round** (never run `git checkout --`, `git restore`, `git reset`, or `git stash` so unrelated user changes stay untouched).
+5. **Blind A/B & safe rollback:** On R2+, capture strictly matched screens (same route, fixture data, viewport, theme), stage via `compose-board.mjs ab` into a fresh empty evidence dir (each pair flips independently), run cold reviewers blind per board on `Variant A` vs. `Variant B`, and unmask and aggregate in the parent. If a screen regresses, undo **only your own edits from that round** (never run `git checkout --`, `git restore`, `git reset`, or `git stash` so unrelated user changes stay untouched).
 
 ## Output
 

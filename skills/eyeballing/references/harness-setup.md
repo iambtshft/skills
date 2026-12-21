@@ -10,13 +10,13 @@ Resolve the reviewer backend in this order, never crashing when optional tools a
    - **Strict trust boundary:** Load external CLI commands **only** from the user's home config file. Never read or execute reviewer commands from a cloned repository's `.agents/` directory.
    - Always invoke external reviewers **cold** (no `--resume` / `--keep-session`), **strictly read-only**, and scoped to the isolated evidence directory.
    - **Banned flags:** Never pass `--dangerously-skip-permissions`, `--yolo`, `--no-sandbox`, or write/shell-enabling flags to reviewer CLIs.
-   - **Standard read-only CLI patterns** (verify exact installed flags via `<cli> --help` if a version changed):
-     - **Claude Code:** `claude -p --tools Read --no-session-persistence --add-dir "<evidence-dir>" --permission-mode plan` (prompt on stdin referencing image filenames in `<evidence-dir>`)
-     - **Codex CLI:** `codex exec -s read-only --ephemeral -i "<evidence-dir>/ui-01.png" -C "<evidence-dir>"` (prompt on stdin)
-     - **Gemini / Antigravity / custom wrapper:** Run only in read-only / sandbox mode targeting `<evidence-dir>`, with zero session persistence.
+   - **Standard read-only CLI patterns** (always launch with CWD set to `<evidence-dir>` so repo `CLAUDE.md`, hooks, and source files stay isolated; verify exact flags via `<cli> --help` if a version changed):
+     - **Claude Code:** `(cd "<evidence-dir>" && claude -p --tools Read --no-session-persistence --permission-mode plan)` (prompt on stdin referencing image filenames in `<evidence-dir>`)
+     - **Codex CLI:** `codex exec -s read-only --ephemeral --skip-git-repo-check -i "<evidence-dir>/ui-01.png" -C "<evidence-dir>"` (prompt on stdin)
+     - **Gemini / Antigravity / custom wrapper:** Run with CWD set to `<evidence-dir>` in read-only / sandbox mode, with zero session persistence.
    - **Quota / rate-limit fallback:** If the configured primary model fails due to quota or rate limit, run the configured `fallback` (prefer 2 parallel diverse reviewers over silently downgrading to a single weaker model), aggregate scores (`Category | Model A | Model B | Mean | Spread`), cold-triage disagreements against pixels, and disclose the fallback in the report header.
 2. **Tier 1: Native cold subagent(s) (zero-config default):**
-   - Spawn 1 (Cold review / Standard polish) or 2 parallel (Heavy / Rework) fresh read-only vision-capable subagents via the active harness:
+   - Spawn 1 (Cold review / polish) or 2 parallel (rework or multi-screen runs) fresh read-only vision-capable subagents via the active harness:
      - **Claude Code:** `Agent` (`subagent_type: "general-purpose"`, read-only brief)
      - **Antigravity:** `invoke_subagent` (`TypeName: "research"`)
      - **Cursor:** `Task` (`readonly: true`)

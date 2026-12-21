@@ -7,7 +7,7 @@ Portable skills (`skills/<name>/SKILL.md`) for AI coding agents (`bst` plugin bu
 - Validate manifests, frontmatter, links, budgets, ASCII-only, and Codex policy: `python3 scripts/validate.py`
 - Sync Codex `agents/openai.yaml` files for `disable-model-invocation: true` skills: `python3 scripts/validate.py --sync-codex`
 - Run validator tests: `python3 -m unittest discover -s scripts -p 'test_*.py'`
-- Run skill script tests: `node --test skills/*/scripts/*.test.mjs`
+- Run skill script tests: `node --test tests/**/*.test.mjs`
 
 ## Non-Negotiables
 

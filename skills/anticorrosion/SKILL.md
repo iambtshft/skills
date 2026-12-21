@@ -46,7 +46,7 @@ On tiny diffs (`<= 2` files and `< 80` changed lines) or in harnesses without su
 - **Dead code, noisy comments & stale prose:** Unused private symbols, parameters, or unreachable branches (never delete exported public APIs, interface-required parameters, or framework/reflection hooks without proving zero external callers). Within **touched hunks only**, strip comments that narrate *what* code does, numbered step comments, section dividers, workaround excuses, and ticket/PR/ADR citations (keep license/linter directives, public API docstrings, external quirks, and non-obvious invariants). Strip AI-slop filler in touched docs. Trust code and tests over stale prose.
 
 ### 3. Efficiency & Flow Auditor
-- **Serialized independent I/O:** Async, file, or network operations chained sequentially when parallel execution is both faster and simpler.
+- **Serialized independent I/O:** Async, file, or network operations chained sequentially when parallel execution is both faster and simpler. Move concurrency changes to **Deferred** unless ordering, error semantics, and rate limits are provably unaffected.
 - **Non-atomic state updates:** Multi-step partial mutations leaving awkward intermediate state where an atomic update is cleaner.
 - **Concrete waste (no gold-plating):** Redundant allocations or recomputations, N+1 query/file/network loops, unbatched I/O, or unnecessary UI re-renders. Reject micro-optimizations that hurt readability without measured gain.
 
@@ -58,8 +58,8 @@ On tiny diffs (`<= 2` files and `< 80` changed lines) or in harnesses without su
    - **Behavior-preserving:** Observable behavior and public contracts stay intact. Never silently alter behavior or change persisted/wire backwards compatibility; escalate those under **Deferred**.
    - **Canonical and boring:** Direct code in the right layer; no speculative abstractions or silent lockfile changes.
    - **Verifiable:** Bounded so existing tests and checks prove safety.
-3. **Apply safely in scope:** If `--audit` was requested, edit nothing and skip formatters. Otherwise edit only changed files (and directly coupled callers/helpers), preserving unrelated uncommitted or staged work. Never run `git checkout --`, `git restore`, `git reset`, or `git stash`; if a simplification causes a regression, undo only your own edit.
-4. **Verify against baseline:** Re-run the repo's fast lint, typecheck, and unit tests. Fix or undo any *new* regression introduced by cleanup (never weaken or edit tests just to make a broken simplification pass); report pre-existing baseline failures separately.
+3. **Apply safely in scope:** If `--audit` was requested, edit nothing and skip formatters and executable build/test commands (stay strictly read-only). In repos with zero automated tests, keep automatic edits strictly mechanical/low-risk or switch to `--audit`. Otherwise edit only changed files (and directly coupled callers/helpers), preserving unrelated uncommitted or staged work. Never run `git checkout --`, `git restore`, `git reset`, or `git stash`; if a simplification causes a regression, undo only your own edit.
+4. **Verify against baseline (editing runs only):** Re-run the repo's fast lint, typecheck, and unit tests. Fix or undo any *new* regression introduced by cleanup (never weaken or edit tests just to make a broken simplification pass); report pre-existing baseline failures separately.
 
 ## Output
 

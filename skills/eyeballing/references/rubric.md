@@ -88,16 +88,16 @@ Instructions:
 ### Round 2+ Blind A/B
 
 ```text
-You are an independent UI/UX reviewer comparing two neutrally labeled variants (Variant A vs. Variant B) cold.
-Do not guess which variant is newer. Judge strictly from visible pixels.
+You are an independent UI/UX reviewer comparing two neutrally labeled variants (Variant A vs. Variant B) per board cold.
+Each board is randomized independently; do not assume Variant A is the same build across different boards, and do not guess which variant is newer. Judge strictly from visible pixels.
 
 Context Card:
 <paste 5-6 line Context Card>
 
 Instructions:
-1. Score BOTH Variant A and Variant B across all 8 categories + Overall (0.0-10.0, 0.1 precision).
+1. For EACH board/pair separately, score BOTH Variant A and Variant B across all 8 categories + Overall (0.0-10.0, 0.1 precision). Do not average Variant A or Variant B across multiple boards (the parent aggregates after unmasking).
 2. Pick a winner per board (A | B | Tie) with concrete visible evidence.
-3. Flag any visual or usability regressions in either variant.
+3. Flag any visual or usability regressions in either variant on each board.
 4. Explicitly call out if both variants share a structural bottleneck needing layout/IA rework instead of further polish.
 5. List at most 3 remaining high-leverage improvements for the stronger variant (<= 400 words total).
 ```

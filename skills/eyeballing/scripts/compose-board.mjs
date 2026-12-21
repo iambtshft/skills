@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const IS_WINDOWS = process.platform === "win32";
+const IS_CASE_INSENSITIVE = process.platform === "win32" || process.platform === "darwin";
 const CANVAS_BG = "#14171d";
 const BORDER_COLOR = "#2d333f";
 const DEFAULT_HEADER_BG = "#1f2430";
@@ -18,6 +19,7 @@ const UI_HEADER_FG = "#d2ecff";
 const AB_HEADER_BG = "#232836";
 const AB_HEADER_FG = "#e6edf3";
 const SUBPROCESS_TIMEOUT_MS = 30_000;
+const ALLOWED_VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"]);
 
 const WIN_FONTS_DIR = path.join(process.env.WINDIR || "C:\\Windows", "Fonts");
 const CANDIDATE_FONTS = [
@@ -35,10 +37,33 @@ const CANDIDATE_FONTS = [
 const BOOLEAN_FLAGS = new Set(["stitch", "no-native-tools", "force"]);
 const REPEATABLE_FLAGS = new Set(["pair", "ref", "ui"]);
 
-function findOnPath(cmd) {
+function realpathSafe(p) {
+  return fs.realpathSync.native ? fs.realpathSync.native(p) : fs.realpathSync(p);
+}
+
+function normalizeForCompare(p, { caseInsensitive = IS_CASE_INSENSITIVE } = {}) {
+  return caseInsensitive ? p.toLowerCase() : p;
+}
+
+// Run all child processes with cwd=os.tmpdir() so Windows never executes a binary planted in the reviewed repo.
+function spawnSafe(cmd, args, { timeout = SUBPROCESS_TIMEOUT_MS } = {}) {
+  return spawnSync(cmd, args, {
+    cwd: os.tmpdir(),
+    encoding: "utf8",
+    timeout,
+  });
+}
+
+function findExecutablePath(cmd) {
   if (IS_WINDOWS) {
-    const where = spawnSync("where.exe", [cmd], { encoding: "utf8", timeout: 4000 });
-    return !where.error && where.status === 0;
+    const whereExe = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "where.exe");
+    const res = spawnSafe(whereExe, [cmd], { timeout: 4000 });
+    if (res.error || res.status !== 0) return null;
+    const first = res.stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0 && fs.existsSync(line));
+    return first || null;
   }
   const pathEnv = process.env.PATH || "";
   for (const dir of pathEnv.split(path.delimiter)) {
@@ -46,12 +71,12 @@ function findOnPath(cmd) {
     const candidate = path.join(dir, cmd);
     try {
       fs.accessSync(candidate, fs.constants.X_OK);
-      if (fs.statSync(candidate).isFile()) return true;
+      if (fs.statSync(candidate).isFile()) return candidate;
     } catch {
       // Skip non-executable or missing entries while scanning PATH.
     }
   }
-  return false;
+  return null;
 }
 
 // Homebrew ImageMagick on macOS often ships with an empty `type.xml`, failing unless `-font` is explicit.
@@ -59,7 +84,7 @@ function resolveFont(magickCmd) {
   for (const candidate of CANDIDATE_FONTS) {
     if (fs.existsSync(candidate)) return candidate;
   }
-  const res = spawnSync(magickCmd, ["-list", "font"], { encoding: "utf8", timeout: 4000 });
+  const res = spawnSafe(magickCmd, ["-list", "font"], { timeout: 4000 });
   if (!res.error && res.status === 0) {
     const match = res.stdout.match(/^\s*Font:\s*(\S+)/m);
     if (match) return match[1];
@@ -72,13 +97,10 @@ export function probeBackends({ forceNone = false } = {}) {
     return { magick: null, ffmpeg: null, ffprobe: null, font: null, node: process.version };
   }
   // Never probe `convert` on Windows: `System32\convert.exe` is the FAT-to-NTFS disk utility.
-  const magick = findOnPath("magick")
-    ? "magick"
-    : !IS_WINDOWS && findOnPath("convert")
-      ? "convert"
-      : null;
-  const ffmpeg = findOnPath("ffmpeg") ? "ffmpeg" : null;
-  const ffprobe = findOnPath("ffprobe") ? "ffprobe" : null;
+  const magick =
+    findExecutablePath("magick") || (!IS_WINDOWS ? findExecutablePath("convert") : null);
+  const ffmpeg = findExecutablePath("ffmpeg");
+  const ffprobe = findExecutablePath("ffprobe");
   const font = magick ? resolveFont(magick) : null;
   return { magick, ffmpeg, ffprobe, font, node: process.version };
 }
@@ -91,10 +113,10 @@ export function probeEnvironment({
   const clis = forceNone
     ? { claude: false, codex: false, agy: false, gemini: false }
     : {
-        claude: findOnPath("claude"),
-        codex: findOnPath("codex"),
-        agy: findOnPath("agy"),
-        gemini: findOnPath("gemini"),
+        claude: Boolean(findExecutablePath("claude")),
+        codex: Boolean(findExecutablePath("codex")),
+        agy: Boolean(findExecutablePath("agy")),
+        gemini: Boolean(findExecutablePath("gemini")),
       };
 
   const missingOptional = [];
@@ -126,9 +148,9 @@ export function probeEnvironment({
     platform: process.platform,
     node: board.node,
     board: {
-      magick: board.magick,
-      ffmpeg: board.ffmpeg,
-      ffprobe: board.ffprobe,
+      magick: board.magick ? path.basename(board.magick) : null,
+      ffmpeg: board.ffmpeg ? path.basename(board.ffmpeg) : null,
+      ffprobe: board.ffprobe ? path.basename(board.ffprobe) : null,
       font: board.font,
     },
     clis,
@@ -141,13 +163,16 @@ export function probeEnvironment({
 }
 
 function runOrThrow(cmd, args) {
-  const res = spawnSync(cmd, args, { encoding: "utf8", timeout: SUBPROCESS_TIMEOUT_MS });
+  const res = spawnSafe(cmd, args);
   if (res.error) {
-    throw new Error(`${cmd} failed to start: ${res.error.message}`);
+    if (res.error.code === "ETIMEDOUT") {
+      throw new Error(`${path.basename(cmd)} timed out after ${SUBPROCESS_TIMEOUT_MS}ms`);
+    }
+    throw new Error(`${path.basename(cmd)} failed: ${res.error.message}`);
   }
   if (res.status !== 0) {
     const detail = (res.stderr || res.stdout || "").trim();
-    throw new Error(`${cmd} exited ${res.status}: ${detail}`);
+    throw new Error(`${path.basename(cmd)} exited ${res.status}: ${detail}`);
   }
   return res.stdout;
 }
@@ -195,23 +220,40 @@ function parseFloatInRange(raw, name, { min = null, exclusiveMin = null, max = n
   return value;
 }
 
+function lstatOrNull(targetPath) {
+  try {
+    return fs.lstatSync(targetPath);
+  } catch (err) {
+    if (err.code === "ENOENT") return null;
+    throw err;
+  }
+}
+
 export function canonicalizePath(targetPath) {
   const resolved = path.resolve(targetPath);
   const trailing = [];
   let cursor = resolved;
-  while (!fs.existsSync(cursor)) {
+  while (lstatOrNull(cursor) === null) {
     const parent = path.dirname(cursor);
     if (parent === cursor) break;
     trailing.unshift(path.basename(cursor));
     cursor = parent;
   }
-  const realBase = fs.existsSync(cursor) ? fs.realpathSync(cursor) : cursor;
+  let realBase = cursor;
+  try {
+    realBase = realpathSafe(cursor);
+  } catch {
+    const parent = path.dirname(cursor);
+    if (parent !== cursor && fs.existsSync(parent)) {
+      realBase = path.join(realpathSafe(parent), path.basename(cursor));
+    }
+  }
   return trailing.length ? path.join(realBase, ...trailing) : realBase;
 }
 
 export function isPathInside(parentDir, candidatePath) {
-  const realParent = canonicalizePath(parentDir);
-  const realCandidate = canonicalizePath(candidatePath);
+  const realParent = normalizeForCompare(canonicalizePath(parentDir));
+  const realCandidate = normalizeForCompare(canonicalizePath(candidatePath));
   const rel = path.relative(realParent, realCandidate);
   if (rel === "") return true;
   if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return false;
@@ -236,7 +278,10 @@ export function detectRasterFormat(filePath) {
   } finally {
     fs.closeSync(fd);
   }
-  if (bytesRead >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+  if (
+    bytesRead >= 8 &&
+    buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  ) {
     return { ext: ".png", magickPrefix: "png" };
   }
   if (bytesRead >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
@@ -251,38 +296,75 @@ export function detectRasterFormat(filePath) {
   }
   if (
     bytesRead >= 6 &&
-    (buf.subarray(0, 6).toString("ascii") === "GIF87a" || buf.subarray(0, 6).toString("ascii") === "GIF89a")
+    (buf.subarray(0, 6).toString("ascii") === "GIF87a" ||
+      buf.subarray(0, 6).toString("ascii") === "GIF89a")
   ) {
     return { ext: ".gif", magickPrefix: "gif" };
   }
-  throw new Error(`Unsupported or non-raster image format (expected PNG, JPEG, WebP, or GIF): ${filePath}`);
+  throw new Error(
+    `Unsupported or non-raster image format (expected PNG, JPEG, WebP, or GIF): ${filePath}`
+  );
 }
 
 function assertSafeOutputFile(outPath, inputPaths = [], { force = false } = {}) {
-  const canonicalOut = canonicalizePath(outPath);
-  for (const inp of inputPaths) {
-    if (canonicalizePath(inp) === canonicalOut) {
-      throw new Error(`Refusing to overwrite input file: ${outPath}`);
-    }
-  }
-  if (fs.existsSync(outPath)) {
-    const lstat = fs.lstatSync(outPath);
-    if (lstat.isDirectory()) {
-      throw new Error(`Output path is a directory: ${outPath}`);
-    }
-    if (lstat.isSymbolicLink()) {
+  const canonicalOut = normalizeForCompare(canonicalizePath(outPath));
+  const outLstat = lstatOrNull(outPath);
+
+  if (outLstat !== null) {
+    if (outLstat.isSymbolicLink()) {
       throw new Error(`Refusing to write through symbolic link: ${outPath}`);
     }
-    if (!force) {
-      throw new Error(`Refusing to overwrite existing file (pass --force to replace): ${outPath}`);
+    if (outLstat.isDirectory()) {
+      throw new Error(`Output path is a directory: ${outPath}`);
     }
+  }
+
+  for (const inp of inputPaths) {
+    if (normalizeForCompare(canonicalizePath(inp)) === canonicalOut) {
+      throw new Error(`Refusing to overwrite input file: ${outPath}`);
+    }
+    if (outLstat !== null) {
+      try {
+        const inpStat = fs.statSync(inp);
+        if (inpStat.ino !== 0 && inpStat.dev === outLstat.dev && inpStat.ino === outLstat.ino) {
+          throw new Error(`Refusing to overwrite hard-linked input file: ${outPath}`);
+        }
+      } catch (err) {
+        if (err.message.startsWith("Refusing to overwrite")) throw err;
+      }
+    }
+  }
+
+  if (outLstat !== null && !force) {
+    throw new Error(`Refusing to overwrite existing file (pass --force to replace): ${outPath}`);
   }
 }
 
-function moveTempToOutput(tmpOut, finalOut, { force = false } = {}) {
+function writeFileAtomically(finalOut, contentOrSrcPath, { isFile = false, force = false } = {}) {
   fs.mkdirSync(path.dirname(finalOut), { recursive: true });
-  const mode = force ? 0 : fs.constants.COPYFILE_EXCL;
-  fs.copyFileSync(tmpOut, finalOut, mode);
+  if (!force) {
+    if (isFile) {
+      fs.copyFileSync(contentOrSrcPath, finalOut, fs.constants.COPYFILE_EXCL);
+    } else {
+      fs.writeFileSync(finalOut, contentOrSrcPath, { encoding: "utf8", flag: "wx" });
+    }
+    return;
+  }
+  const siblingTmp = path.join(
+    path.dirname(finalOut),
+    `.tmp-${process.pid}-${randomInt(1_000_000_000)}-${path.basename(finalOut)}`
+  );
+  try {
+    if (isFile) {
+      fs.copyFileSync(contentOrSrcPath, siblingTmp, fs.constants.COPYFILE_EXCL);
+    } else {
+      fs.writeFileSync(siblingTmp, contentOrSrcPath, { encoding: "utf8", flag: "wx" });
+    }
+    fs.renameSync(siblingTmp, finalOut);
+  } catch (err) {
+    fs.rmSync(siblingTmp, { force: true });
+    throw err;
+  }
 }
 
 function parseLabeledInput(raw) {
@@ -291,6 +373,9 @@ function parseLabeledInput(raw) {
     throw new Error(`Expected '<label>=<path>', got: ${raw}`);
   }
   const label = raw.slice(0, idx).trim();
+  if (!label) {
+    throw new Error(`Label cannot be empty in '<label>=<path>': ${raw}`);
+  }
   const filePath = path.resolve(raw.slice(idx + 1).trim());
   const format = detectRasterFormat(filePath);
   return { label, path: filePath, format };
@@ -302,11 +387,13 @@ export function splitPairSpec(raw) {
     const slug = raw.slice(0, eq).trim();
     const rest = raw.slice(eq + 1);
     const bar = rest.indexOf("|");
-    return {
-      slug,
-      beforeRaw: rest.slice(0, bar).trim(),
-      afterRaw: rest.slice(bar + 1).trim(),
-    };
+    if (bar > 0 && bar < rest.length - 1) {
+      return {
+        slug,
+        beforeRaw: rest.slice(0, bar).trim(),
+        afterRaw: rest.slice(bar + 1).trim(),
+      };
+    }
   }
   const firstColon = raw.indexOf(":");
   if (firstColon > 0) {
@@ -351,7 +438,11 @@ function parsePair(raw) {
 
 function writeFallbackPanels({ items, fallbackDir, title, force = false }) {
   const resolvedDir = path.resolve(fallbackDir);
-  if (fs.existsSync(resolvedDir)) {
+  const dirLstat = lstatOrNull(resolvedDir);
+  if (dirLstat !== null) {
+    if (dirLstat.isSymbolicLink() || !dirLstat.isDirectory()) {
+      throw new Error(`Fallback directory must be a real directory: ${resolvedDir}`);
+    }
     const existing = fs.readdirSync(resolvedDir);
     if (existing.length > 0 && !force) {
       throw new Error(
@@ -360,6 +451,10 @@ function writeFallbackPanels({ items, fallbackDir, title, force = false }) {
     }
   }
   fs.mkdirSync(resolvedDir, { recursive: true });
+  const inputPaths = items.map((i) => i.path);
+  const indexPath = path.join(resolvedDir, "board-index.md");
+  assertSafeOutputFile(indexPath, inputPaths, { force });
+
   const files = [];
   const indexLines = [title ? `# ${title}` : "# Review Board Panels", ""];
   items.forEach((item, idx) => {
@@ -368,14 +463,13 @@ function writeFallbackPanels({ items, fallbackDir, title, force = false }) {
     const prefix = item.prefix ? `${item.prefix}-${num}` : num;
     const destName = `${prefix}-${slugify(item.label)}${fmt.ext}`;
     const destPath = path.join(resolvedDir, destName);
-    assertSafeOutputFile(destPath, items.map((i) => i.path), { force });
-    fs.copyFileSync(item.path, destPath, force ? 0 : fs.constants.COPYFILE_EXCL);
+    assertSafeOutputFile(destPath, inputPaths, { force });
+    writeFileAtomically(destPath, item.path, { isFile: true, force });
     files.push(destPath);
     const roleNote = item.role ? ` (${item.role})` : "";
     indexLines.push(`- \`${destName}\` - ${item.label}${roleNote}`);
   });
-  const indexPath = path.join(resolvedDir, "board-index.md");
-  fs.writeFileSync(indexPath, indexLines.join("\n") + "\n", { encoding: "utf8", flag: force ? "w" : "wx" });
+  writeFileAtomically(indexPath, indexLines.join("\n") + "\n", { isFile: false, force });
   return { backend: "fallback-copy", files, index: indexPath };
 }
 
@@ -394,7 +488,20 @@ function composeWithMagick({
   assertSafeOutputFile(outPath, items.map((i) => i.path), { force });
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "eyeballing-magick-"));
   try {
-    const limits = ["-limit", "memory", "512MiB", "-limit", "map", "512MiB", "-limit", "time", "30"];
+    const limits = [
+      "-limit",
+      "memory",
+      "512MiB",
+      "-limit",
+      "map",
+      "512MiB",
+      "-limit",
+      "disk",
+      "1GiB",
+      "-limit",
+      "time",
+      "30",
+    ];
     const panelPaths = items.map((item, idx) => {
       const fmt = item.format || detectRasterFormat(item.path);
       const safeInput = path.join(tmpDir, `in-${idx}${fmt.ext}`);
@@ -402,9 +509,10 @@ function composeWithMagick({
       const panelOut = path.join(tmpDir, `panel-${idx}.png`);
       const headerBg = item.headerBg || DEFAULT_HEADER_BG;
       const headerFg = item.headerFg || DEFAULT_HEADER_FG;
+      // Append `[0]` so multi-frame animated GIF/WebP inputs decode only frame 0 instead of numbering output files.
       runOrThrow(magickCmd, [
         ...limits,
-        `${fmt.magickPrefix}:${safeInput}`,
+        `${fmt.magickPrefix}:${safeInput}[0]`,
         "-auto-orient",
         "-resize",
         `${maxPanelWidth}x${maxPanelHeight}>`,
@@ -443,7 +551,7 @@ function composeWithMagick({
       } else {
         const args = [...limits, "-background", CANVAS_BG, "-gravity", "North"];
         slice.forEach((p, idx) => {
-          if (idx > 0) args.push("-size", `${gap}x1`, `xc:${CANVAS_BG}`);
+          if (idx > 0 && gap > 0) args.push("-size", `${gap}x1`, `xc:${CANVAS_BG}`);
           args.push(`png:${p}`);
         });
         args.push("+append", `png:${rowOut}`);
@@ -455,12 +563,16 @@ function composeWithMagick({
     const tmpOut = path.join(tmpDir, "final.png");
     const finalArgs = [...limits, "-background", CANVAS_BG, "-gravity", "West"];
     rowPaths.forEach((rowPath, idx) => {
-      if (idx > 0) finalArgs.push("-size", `1x${gap}`, `xc:${CANVAS_BG}`);
+      if (idx > 0 && gap > 0) finalArgs.push("-size", `1x${gap}`, `xc:${CANVAS_BG}`);
       finalArgs.push(`png:${rowPath}`);
     });
-    finalArgs.push("-append", "-bordercolor", CANVAS_BG, "-border", String(gap));
+    finalArgs.push("-append");
+    if (gap > 0) {
+      finalArgs.push("-bordercolor", CANVAS_BG, "-border", String(gap));
+    }
 
     if (title) {
+      const titleOffsetX = Math.max(16, gap);
       finalArgs.push(
         "-background",
         CANVAS_BG,
@@ -477,20 +589,21 @@ function composeWithMagick({
         "-gravity",
         "NorthWest",
         "-annotate",
-        `+${gap}+14`,
+        `+${titleOffsetX}+14`,
         escapeMagickText(title)
       );
     }
     finalArgs.push(`png:${tmpOut}`);
     runOrThrow(magickCmd, finalArgs);
-    moveTempToOutput(tmpOut, outPath, { force });
-    return { backend: magickCmd, out: outPath, font };
+    writeFileAtomically(outPath, tmpOut, { isFile: true, force });
+    return { backend: path.basename(magickCmd), out: outPath, font };
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
 function composeWithFfmpeg({
+  ffmpegCmd,
   items,
   cols,
   outPath,
@@ -504,7 +617,7 @@ function composeWithFfmpeg({
   try {
     const cellW = Math.max(64, Math.floor(Math.min(maxPanelWidth, Math.floor(3200 / cols)) / 2) * 2);
     const cellH = Math.max(64, Math.floor(maxPanelHeight / 2) * 2);
-    const args = ["-y", "-protocol_whitelist", "file"];
+    const args = ["-hide_banner", "-loglevel", "error", "-y", "-protocol_whitelist", "file"];
     const filters = [];
 
     items.forEach((item, idx) => {
@@ -512,7 +625,7 @@ function composeWithFfmpeg({
       const safeInput = path.join(tmpDir, `in-${idx}${fmt.ext}`);
       fs.copyFileSync(item.path, safeInput);
       args.push("-f", "image2", "-pattern_type", "none", "-i", safeInput);
-      // Fit within cellW x cellH without upscaling, then pad to identical box so hstack/xstack never fail or overlap.
+      // Fit within cellW x cellH without upscaling, then pad to identical box so xstack never fails or overlaps.
       filters.push(
         `[${idx}:v]scale='min(iw,${cellW})':'min(ih,${cellH})':force_original_aspect_ratio=decrease,` +
           `pad=${cellW}:${cellH}:(ow-iw)/2:(oh-ih)/2:color=${CANVAS_BG},setsar=1[p${idx}]`
@@ -536,8 +649,8 @@ function composeWithFfmpeg({
 
     const tmpOut = path.join(tmpDir, "final.png");
     args.push("-filter_complex", filters.join(";"), "-map", "[out]", "-frames:v", "1", tmpOut);
-    runOrThrow("ffmpeg", args);
-    moveTempToOutput(tmpOut, outPath, { force });
+    runOrThrow(ffmpegCmd, args);
+    writeFileAtomically(outPath, tmpOut, { isFile: true, force });
     return { backend: "ffmpeg", out: outPath };
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -588,12 +701,17 @@ export function composePanels({
 
   if (effectiveBackend === "ffmpeg") {
     if (requireLabels) {
-      throw new Error("Labeled comparison boards require ImageMagick + font; use --backend auto or fallback.");
+      throw new Error(
+        "Labeled comparison boards require ImageMagick + font; use --backend auto or fallback."
+      );
     }
     if (!backends.ffmpeg) {
       throw new Error("Requested --backend ffmpeg requires ffmpeg on PATH.");
     }
+    const legendPath = `${outPath}.labels.md`;
+    assertSafeOutputFile(legendPath, normalizedItems.map((i) => i.path), { force });
     const result = composeWithFfmpeg({
+      ffmpegCmd: backends.ffmpeg,
       items: normalizedItems,
       cols,
       outPath,
@@ -602,11 +720,9 @@ export function composePanels({
       gap,
       force,
     });
-    const legendPath = `${outPath}.labels.md`;
-    assertSafeOutputFile(legendPath, normalizedItems.map((i) => i.path), { force });
     const lines = [title ? `# ${title}` : "# Panel Labels", ""];
     normalizedItems.forEach((item, idx) => lines.push(`${idx + 1}. ${item.label}`));
-    fs.writeFileSync(legendPath, lines.join("\n") + "\n", { encoding: "utf8", flag: force ? "w" : "wx" });
+    writeFileAtomically(legendPath, lines.join("\n") + "\n", { isFile: false, force });
     return {
       ...result,
       legend: legendPath,
@@ -629,29 +745,8 @@ export function composePanels({
     });
   }
 
-  if (effectiveBackend === "auto" && !requireLabels && backends.ffmpeg) {
-    const result = composeWithFfmpeg({
-      items: normalizedItems,
-      cols,
-      outPath,
-      maxPanelWidth,
-      maxPanelHeight: Math.min(maxPanelHeight, 900),
-      gap,
-      force,
-    });
-    const legendPath = `${outPath}.labels.md`;
-    assertSafeOutputFile(legendPath, normalizedItems.map((i) => i.path), { force });
-    const lines = [title ? `# ${title}` : "# Panel Labels", ""];
-    normalizedItems.forEach((item, idx) => lines.push(`${idx + 1}. ${item.label}`));
-    fs.writeFileSync(legendPath, lines.join("\n") + "\n", { encoding: "utf8", flag: force ? "w" : "wx" });
-    return {
-      ...result,
-      legend: legendPath,
-      warning: "ffmpeg backend renders panels without in-image labels; pass legend alongside image",
-    };
-  }
-
-  const destDir = fallbackDir || path.join(path.dirname(outPath), `${path.parse(outPath).name}-panels`);
+  const destDir =
+    fallbackDir || path.join(path.dirname(outPath), `${path.parse(outPath).name}-panels`);
   return writeFallbackPanels({ items: normalizedItems, fallbackDir: destDir, title, force });
 }
 
@@ -676,6 +771,11 @@ export function stageBlindAB({
   if (!pairs.length) {
     throw new Error("At least one --pair is required.");
   }
+  const effectiveBackend = forceNoNative ? "fallback" : backend;
+  if (!["auto", "magick", "ffmpeg", "fallback"].includes(effectiveBackend)) {
+    throw new Error(`--backend must be auto, magick, ffmpeg, or fallback (got ${effectiveBackend})`);
+  }
+
   const resolvedEvidence = path.resolve(evidenceDir);
   const resolvedUnmask = path.resolve(unmaskOut);
 
@@ -687,9 +787,9 @@ export function stageBlindAB({
   const allInputs = pairs.flatMap((p) => [p.before, p.after]);
   assertSafeOutputFile(resolvedUnmask, allInputs, { force });
 
-  if (fs.existsSync(resolvedEvidence)) {
-    const stat = fs.lstatSync(resolvedEvidence);
-    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+  const evLstat = lstatOrNull(resolvedEvidence);
+  if (evLstat !== null) {
+    if (evLstat.isSymbolicLink() || !evLstat.isDirectory()) {
       throw new Error(`Evidence directory must be a real directory: ${resolvedEvidence}`);
     }
     if (fs.readdirSync(resolvedEvidence).length > 0) {
@@ -699,13 +799,15 @@ export function stageBlindAB({
     }
   }
 
-  const effectiveBackend = forceNoNative ? "fallback" : backend;
   const backends = probeBackends({ forceNone: effectiveBackend === "fallback" });
+  if (stitch && effectiveBackend === "magick" && (!backends.magick || !backends.font)) {
+    throw new Error("Requested --backend magick --stitch requires ImageMagick and a usable system font.");
+  }
+  if (stitch && effectiveBackend === "ffmpeg") {
+    throw new Error("Blind A/B --stitch requires labeled headers (ImageMagick + font); use --backend auto or fallback.");
+  }
   const canStitch =
-    stitch &&
-    effectiveBackend !== "fallback" &&
-    effectiveBackend !== "ffmpeg" &&
-    Boolean(backends.magick && backends.font);
+    stitch && effectiveBackend !== "fallback" && Boolean(backends.magick && backends.font);
 
   fs.mkdirSync(resolvedEvidence, { recursive: true });
   fs.mkdirSync(path.dirname(resolvedUnmask), { recursive: true });
@@ -717,7 +819,8 @@ export function stageBlindAB({
     const beforeFmt = detectRasterFormat(pair.before);
     const afterFmt = detectRasterFormat(pair.after);
     const num = String(idx + 1).padStart(2, "0");
-    const pairSeed = seed !== undefined && seed !== null ? `${seed}:${pair.slug}:${idx}` : undefined;
+    const pairSeed =
+      seed !== undefined && seed !== null ? `${seed}:${pair.slug}:${idx}` : undefined;
     const swap = chooseFlip(pairSeed);
     const variantA = swap ? "after" : "before";
     const variantB = swap ? "before" : "after";
@@ -756,6 +859,9 @@ export function stageBlindAB({
       const destB = path.join(resolvedEvidence, `variant-b-${num}-${pair.slug}${fmtB.ext}`);
       fs.copyFileSync(fileA, destA, fs.constants.COPYFILE_EXCL);
       fs.copyFileSync(fileB, destB, fs.constants.COPYFILE_EXCL);
+      // Zero timestamps so reviewers inspecting the evidence dir cannot infer recency from mtime.
+      fs.utimesSync(destA, 0, 0);
+      fs.utimesSync(destB, 0, 0);
       outputFiles.push(destA, destB);
       unmaskPairs.push({
         index: idx + 1,
@@ -774,13 +880,13 @@ export function stageBlindAB({
     stitched: canStitch,
     pairs: unmaskPairs,
   };
-  fs.writeFileSync(resolvedUnmask, JSON.stringify(unmaskPayload, null, 2) + "\n", {
-    encoding: "utf8",
-    flag: force ? "w" : "wx",
+  writeFileAtomically(resolvedUnmask, JSON.stringify(unmaskPayload, null, 2) + "\n", {
+    isFile: false,
+    force,
   });
 
   return {
-    backend: canStitch ? backends.magick : "copy",
+    backend: canStitch ? path.basename(backends.magick) : "copy",
     stitched: canStitch,
     evidenceDir: resolvedEvidence,
     unmaskOut: resolvedUnmask,
@@ -805,6 +911,12 @@ export function composeMotionSheet({
   if (!fs.existsSync(resolvedIn) || !fs.statSync(resolvedIn).isFile()) {
     throw new Error(`Input video not found or not a regular file: ${resolvedIn}`);
   }
+  const videoExt = path.extname(resolvedIn).toLowerCase();
+  if (!ALLOWED_VIDEO_EXTENSIONS.has(videoExt)) {
+    throw new Error(
+      `Unsupported video container extension '${videoExt}' (expected ${[...ALLOWED_VIDEO_EXTENSIONS].join(", ")})`
+    );
+  }
   assertSafeOutputFile(resolvedOut, [resolvedIn], { force });
 
   const backends = probeBackends({ forceNone: forceNoNative });
@@ -817,11 +929,13 @@ export function composeMotionSheet({
     if (!backends.ffprobe) {
       throw new Error("ffprobe is required when --duration is omitted.");
     }
-    const probed = runOrThrow("ffprobe", [
+    const probed = runOrThrow(backends.ffprobe, [
       "-v",
       "error",
       "-protocol_whitelist",
       "file",
+      "-allowed_extensions",
+      "mp4,mov,m4v,webm,mkv,avi",
       "-show_entries",
       "format=duration",
       "-of",
@@ -842,21 +956,23 @@ export function composeMotionSheet({
   const fps = totalFrames / effectiveDuration;
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "eyeballing-motion-"));
   try {
+    const safeIn = path.join(tmpDir, `clip${videoExt}`);
+    fs.copyFileSync(resolvedIn, safeIn);
     const tmpOut = path.join(tmpDir, "motion.png");
-    const args = ["-y", "-protocol_whitelist", "file"];
+    const args = ["-hide_banner", "-loglevel", "error", "-y", "-protocol_whitelist", "file"];
     if (start > 0) args.push("-ss", String(start));
     args.push(
       "-t",
       String(effectiveDuration),
       "-i",
-      resolvedIn,
+      safeIn,
       "-vf",
       `fps=${fps.toFixed(4)},scale='min(iw,${thumbWidth})':-2:flags=lanczos,tile=${cols}x${rows}:padding=6:margin=16:color=${CANVAS_BG}`,
       "-frames:v",
       "1",
       tmpOut
     );
-    runOrThrow("ffmpeg", args);
+    runOrThrow(backends.ffmpeg, args);
 
     if (!fs.existsSync(tmpOut) || fs.statSync(tmpOut).size === 0) {
       throw new Error("ffmpeg produced no motion contact sheet output.");
@@ -891,9 +1007,9 @@ export function composeMotionSheet({
         escapeMagickText(title),
         `png:${titledOut}`,
       ]);
-      moveTempToOutput(titledOut, resolvedOut, { force });
+      writeFileAtomically(resolvedOut, titledOut, { isFile: true, force });
     } else {
-      moveTempToOutput(tmpOut, resolvedOut, { force });
+      writeFileAtomically(resolvedOut, tmpOut, { isFile: true, force });
     }
 
     return {
@@ -984,11 +1100,10 @@ function main(argv) {
     if (!flags._.length) throw new Error("At least one <label>=<path> argument is required");
     const items = flags._.map(parseLabeledInput);
     const cols =
-      cmd === "strip"
-        ? items.length
-        : parseIntInRange(flags.cols ?? "2", "cols", 1, 12);
+      cmd === "strip" ? items.length : parseIntInRange(flags.cols ?? "2", "cols", 1, 12);
     const gap = parseIntInRange(flags.gap ?? "24", "gap", 0, 200);
-    const maxPanelWidth = cmd === "strip" ? Math.min(950, Math.floor(3200 / Math.max(1, cols))) : 1100;
+    const maxPanelWidth =
+      cmd === "strip" ? Math.min(950, Math.floor(3200 / Math.max(1, cols))) : 1100;
     const result = composePanels({
       items,
       cols,
@@ -1103,7 +1218,10 @@ function main(argv) {
 function isMainModule() {
   if (!process.argv[1]) return false;
   try {
-    return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+    return (
+      normalizeForCompare(realpathSafe(process.argv[1])) ===
+      normalizeForCompare(realpathSafe(fileURLToPath(import.meta.url)))
+    );
   } catch {
     return false;
   }

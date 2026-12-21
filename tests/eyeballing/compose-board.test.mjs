@@ -16,13 +16,23 @@ import {
   probeEnvironment,
   splitPairSpec,
   stageBlindAB,
-} from "./compose-board.mjs";
+} from "../../skills/eyeballing/scripts/compose-board.mjs";
 
-const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "compose-board.mjs");
+const SCRIPT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../skills/eyeballing/scripts/compose-board.mjs"
+);
 
 // Minimal valid 1x1 PNG (RGBA #3b82f6) for zero-dependency test fixtures.
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
+  "base64"
+);
+
+// Minimal 2-frame animated GIF89a (1x1) to verify `[0]` frame-0 decoding in ImageMagick.
+const ANIMATED_GIF = Buffer.from(
+  "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" +
+    "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
   "base64"
 );
 
@@ -52,20 +62,22 @@ test("symlinked entrypoint executes CLI subcommands normally", () => {
   }
 });
 
-test("isPathInside rejects ..private.json bypass inside evidence directory", () => {
+test("isPathInside rejects ..private.json bypass and case-variant paths on case-insensitive OS", () => {
   const tmp = makeTmpDir();
   try {
-    const evidenceDir = path.join(tmp, "evidence");
-    fs.mkdirSync(evidenceDir);
+    const evidenceDir = path.join(tmp, "Evidence");
     assert.equal(isPathInside(evidenceDir, path.join(evidenceDir, "..private.json")), true);
     assert.equal(isPathInside(evidenceDir, path.join(evidenceDir, "sub", "a.json")), true);
     assert.equal(isPathInside(evidenceDir, path.join(tmp, "private.json")), false);
+    if (process.platform === "darwin" || process.platform === "win32") {
+      assert.equal(isPathInside(evidenceDir, path.join(tmp, "evidence", "unmask.json")), true);
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
-test("stageBlindAB enforces isolation, non-empty dir guard, overwrite refusal, and per-pair flip", () => {
+test("stageBlindAB enforces isolation, mtime normalization, hard-link & dangling-symlink protection", () => {
   const tmp = makeTmpDir();
   try {
     const b1 = path.join(tmp, "before-1.png");
@@ -76,6 +88,8 @@ test("stageBlindAB enforces isolation, non-empty dir guard, overwrite refusal, a
     fs.writeFileSync(a1, Buffer.concat([TINY_PNG, Buffer.from("A1")]));
     fs.writeFileSync(b2, Buffer.concat([TINY_PNG, Buffer.from("B2")]));
     fs.writeFileSync(a2, Buffer.concat([TINY_PNG, Buffer.from("A2")]));
+    fs.utimesSync(b1, 1_700_000_000, 1_700_000_000);
+    fs.utimesSync(a1, 1_700_050_000, 1_700_050_000);
 
     const evidenceDir = path.join(tmp, "evidence");
     assert.throws(
@@ -90,17 +104,39 @@ test("stageBlindAB enforces isolation, non-empty dir guard, overwrite refusal, a
       /Refusing to write unmask map inside evidence directory/
     );
 
+    const hardLink = path.join(tmp, "hardlinked-unmask.json");
+    fs.linkSync(b1, hardLink);
     assert.throws(
       () =>
         stageBlindAB({
           evidenceDir,
-          unmaskOut: b1,
+          unmaskOut: hardLink,
           pairs: [{ slug: "home", before: b1, after: a1 }],
           seed: "s",
           backend: "fallback",
+          force: true,
         }),
-      /Refusing to overwrite input file/
+      /Refusing to overwrite hard-linked input file/
     );
+
+    const dangling = path.join(tmp, "dangling-unmask.json");
+    try {
+      fs.symlinkSync(path.join(tmp, "does-not-exist.txt"), dangling);
+      assert.throws(
+        () =>
+          stageBlindAB({
+            evidenceDir,
+            unmaskOut: dangling,
+            pairs: [{ slug: "home", before: b1, after: a1 }],
+            seed: "s",
+            backend: "fallback",
+            force: true,
+          }),
+        /Refusing to write through symbolic link/
+      );
+    } catch (err) {
+      if (!(process.platform === "win32" && err.code === "EPERM")) throw err;
+    }
 
     const unmaskOut = path.join(tmp, "private-unmask.json");
     const res = stageBlindAB({
@@ -116,12 +152,9 @@ test("stageBlindAB enforces isolation, non-empty dir guard, overwrite refusal, a
     });
 
     assert.equal(res.stitched, false);
-    assert.deepEqual(fs.readdirSync(evidenceDir).sort(), [
-      "variant-a-01-home.png",
-      "variant-a-02-settings.png",
-      "variant-b-01-home.png",
-      "variant-b-02-settings.png",
-    ]);
+    const statA = fs.statSync(path.join(evidenceDir, "variant-a-01-home.png"));
+    const statB = fs.statSync(path.join(evidenceDir, "variant-b-01-home.png"));
+    assert.equal(statA.mtimeMs, statB.mtimeMs);
 
     const unmask = JSON.parse(fs.readFileSync(unmaskOut, "utf8"));
     assert.equal(unmask.pairs.length, 2);
@@ -160,7 +193,7 @@ test("detectRasterFormat rejects disguised SVG or non-raster files", () => {
   }
 });
 
-test("composePanels fallback preserves unique indices for duplicate labels and respects overwrite guard", () => {
+test("composePanels fallback rejects symlinked board-index.md and preserves unique indices", () => {
   const tmp = makeTmpDir();
   try {
     const p1 = path.join(tmp, "01.png");
@@ -186,23 +219,34 @@ test("composePanels fallback preserves unique indices for duplicate labels and r
     assert.equal(res.files.length, 2);
     assert.notEqual(res.files[0], res.files[1]);
 
-    assert.throws(
-      () =>
-        composePanels({
-          items: [{ label: "Linear", path: p1 }],
-          cols: 1,
-          outPath,
-          fallbackDir,
-          backend: "fallback",
-        }),
-      /non-empty fallback directory/
-    );
+    const poisonedDir = path.join(tmp, "poisoned-fallback");
+    fs.mkdirSync(poisonedDir);
+    const victim = path.join(tmp, "victim.txt");
+    fs.writeFileSync(victim, "KEEP", "utf8");
+    try {
+      fs.symlinkSync(victim, path.join(poisonedDir, "board-index.md"));
+      assert.throws(
+        () =>
+          composePanels({
+            items: [{ label: "Linear", path: p1 }],
+            cols: 1,
+            outPath,
+            fallbackDir: poisonedDir,
+            backend: "fallback",
+            force: true,
+          }),
+        /Refusing to write through symbolic link/
+      );
+      assert.equal(fs.readFileSync(victim, "utf8"), "KEEP");
+    } catch (err) {
+      if (!(process.platform === "win32" && err.code === "EPERM")) throw err;
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
-test("parseFlags supports --flag=value and CLI rejects invalid numeric bounds", () => {
+test("parseFlags supports --flag=value and CLI rejects invalid bounds and empty labels", () => {
   const parsed = parseFlags(["--cols=3", "--stitch", "--title=My Board", "a=1.png"]);
   assert.equal(parsed.cols, "3");
   assert.equal(parsed.stitch, true);
@@ -221,6 +265,14 @@ test("parseFlags supports --flag=value and CLI rejects invalid numeric bounds", 
     assert.notEqual(badCols.status, 0);
     assert.match(badCols.stderr, /--cols must be between 1 and 12/);
 
+    const badLabel = spawnSync(
+      process.execPath,
+      [SCRIPT, "strip", "--out", path.join(tmp, "s.png"), `   =${p}`],
+      { encoding: "utf8" }
+    );
+    assert.notEqual(badLabel.status, 0);
+    assert.match(badLabel.stderr, /Label cannot be empty/);
+
     const badDur = spawnSync(
       process.execPath,
       [SCRIPT, "motion", "--in", p, "--out", path.join(tmp, "m.png"), "--duration=0"],
@@ -233,12 +285,14 @@ test("parseFlags supports --flag=value and CLI rejects invalid numeric bounds", 
   }
 });
 
-test("strip and ref-vs-ui handle mismatched heights and bracket filenames across available backends", () => {
+test("strip, grid (--gap 0), animated GIF, and ref-vs-ui work across available backends", () => {
   const tmp = makeTmpDir();
   try {
     const backends = probeBackends();
     const tall = path.join(tmp, "users-[id]-tall.png");
     const wide = path.join(tmp, "users-[id]-wide.png");
+    const animGif = path.join(tmp, "anim.gif");
+    fs.writeFileSync(animGif, ANIMATED_GIF);
 
     if (backends.magick) {
       spawnSync(backends.magick, ["-size", "400x800", "xc:#223344", `png:${tall}`], { encoding: "utf8" });
@@ -254,6 +308,7 @@ test("strip and ref-vs-ui handle mismatched heights and bracket filenames across
       [
         SCRIPT,
         "strip",
+        "--gap=0",
         "--title",
         "Flow Strip",
         "--out",
@@ -262,6 +317,7 @@ test("strip and ref-vs-ui handle mismatched heights and bracket filenames across
         path.join(tmp, "strip-fb"),
         `1. Tall=${tall}`,
         `2. Wide=${wide}`,
+        `3. Gif=${animGif}`,
       ],
       { encoding: "utf8" }
     );
@@ -309,14 +365,21 @@ test("strip and ref-vs-ui handle mismatched heights and bracket filenames across
   }
 });
 
-test("motion contact sheet works when ffmpeg is installed and fails cleanly on start >= duration", () => {
+test("motion contact sheet validates container extension and start bounds", () => {
   const backends = probeBackends();
   if (!backends.ffmpeg || !backends.ffprobe) return;
   const tmp = makeTmpDir();
   try {
+    const fakePlaylist = path.join(tmp, "playlist.m3u8");
+    fs.writeFileSync(fakePlaylist, "#EXTM3U\n", "utf8");
+    assert.throws(
+      () => composeMotionSheet({ inputPath: fakePlaylist, outPath: path.join(tmp, "x.png") }),
+      /Unsupported video container extension/
+    );
+
     const clip = path.join(tmp, "clip.mp4");
     const mk = spawnSync(
-      "ffmpeg",
+      backends.ffmpeg,
       ["-y", "-f", "lavfi", "-i", "testsrc=duration=0.4:size=240x160:rate=30", "-pix_fmt", "yuv420p", clip],
       { encoding: "utf8" }
     );
@@ -358,7 +421,7 @@ test("probeEnvironment reports config presence and missing optional deps cleanly
   }
 });
 
-test("splitPairSpec handles POSIX, pipe-delimited, and Windows drive-letter paths", () => {
+test("splitPairSpec handles POSIX, pipe-delimited, Windows drive-letter paths, and rejects malformed specs", () => {
   assert.deepEqual(splitPairSpec("home=/tmp/a.png|/tmp/b.png"), {
     slug: "home",
     beforeRaw: "/tmp/a.png",
@@ -379,4 +442,5 @@ test("splitPairSpec handles POSIX, pipe-delimited, and Windows drive-letter path
     beforeRaw: "/tmp/a.png",
     afterRaw: "/tmp/b.png",
   });
+  assert.throws(() => splitPairSpec("a|b=c.png"), /Expected '--pair/);
 });

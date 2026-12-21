@@ -149,12 +149,19 @@ def _is_within(path: Path, ancestor: Path) -> bool:
         return False
 
 
+def _is_link_or_junction(path: Path) -> bool:
+    if path.is_symlink():
+        return True
+    is_junction = getattr(path, "is_junction", None)
+    return bool(is_junction and is_junction())
+
+
 def _has_symlink_component(path: Path, root: Path) -> bool:
     rel_parts = path.relative_to(root).parts
     cursor = root
     for part in rel_parts:
         cursor = cursor / part
-        if cursor.is_symlink():
+        if _is_link_or_junction(cursor):
             return True
     return False
 
@@ -365,15 +372,15 @@ def _validate_skills(
     for entry in sorted(skills_dir.iterdir()):
         if entry.name.startswith("."):
             continue
-        if entry.is_symlink():
-            errors.append(f"skills/{entry.name}: symlinked skill directories are not allowed")
+        if _is_link_or_junction(entry) or not _is_within(entry, root):
+            errors.append(f"skills/{entry.name}: symlinked or out-of-repo skill directories are not allowed")
             continue
         if not entry.is_dir():
             errors.append(f"skills/{entry.name}: unexpected file; skills must live in skills/<name>/SKILL.md")
             continue
 
         skill_md = entry / "SKILL.md"
-        if not skill_md.is_file() or skill_md.is_symlink():
+        if not skill_md.is_file() or _is_link_or_junction(skill_md) or not _is_within(skill_md, entry):
             errors.append(f"skills/{entry.name}: missing regular file SKILL.md")
             continue
 
@@ -475,24 +482,31 @@ def _validate_skills(
 
 def _iter_ascii_targets(root: Path) -> list[Path]:
     if (root / ".git").exists():
-        res = subprocess.run(
-            ["git", "-C", str(root), "ls-files", "-z"],
-            capture_output=True,
-            check=False,
-        )
-        if res.returncode == 0:
+        try:
+            res = subprocess.run(
+                ["git", "-C", str(root), "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+                capture_output=True,
+                check=False,
+            )
+        except OSError:
+            res = None
+        if res is not None and res.returncode == 0:
             files = []
+            seen: set[Path] = set()
             for raw_rel in res.stdout.split(b"\x00"):
                 if not raw_rel:
                     continue
                 candidate = root / raw_rel.decode("utf-8")
-                if candidate.is_file() and not candidate.is_symlink():
+                if candidate in seen:
+                    continue
+                seen.add(candidate)
+                if candidate.is_file() and not _is_link_or_junction(candidate) and _is_within(candidate, root):
                     files.append(candidate)
             return sorted(files)
 
     files = []
     for path in sorted(root.rglob("*")):
-        if not path.is_file() or path.is_symlink():
+        if not path.is_file() or _is_link_or_junction(path) or not _is_within(path, root):
             continue
         rel_parts = path.relative_to(root).parts
         if any(part in SKIP_ASCII_DIRS for part in rel_parts):
