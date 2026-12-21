@@ -1,0 +1,67 @@
+---
+name: anticorrosion
+description: >-
+  Run a parallel 3-agent anti-corrosion and structural cleanup pass on recent changes,
+  then directly apply behavior-preserving simplifications and verify checks stay green.
+  Use for /anticorrosion (with optional focus, git range, paths, or --audit) after
+  implementing a feature or fix and before committing or opening a PR.
+disable-model-invocation: true
+---
+
+# Anticorrosion
+
+Post-implementation structural cleanup pass (`Build -> Tests pass -> /anticorrosion [focus] -> Verify -> Commit`). Audits recent changes through 3 focused lenses and directly applies simplifications that delete complexity rather than rearranging it.
+
+Accepts optional arguments:
+- `/anticorrosion` — review uncommitted changes (or branch diff / last commit if working tree is clean)
+- `/anticorrosion focus on <area>` — bias all lenses toward a specific concern
+- `/anticorrosion <base..HEAD | paths>` — target an explicit git range or file set
+- `/anticorrosion --audit` — report prioritized findings and concrete remedies without editing files
+
+## Phase 1: Scope & Context
+
+1. **Detect scope:**
+   - Inside Git: inspect `git status --short` and `git diff HEAD` (unstaged + staged). If clean and no range was given, diff against base (`git diff <merge-base>...HEAD`, falling back to `git diff HEAD~1..HEAD`). Outside Git: inspect the files modified in the current task.
+   - Note changed files, diff stat, and any touched file exceeding a repo size cap or 1,000 lines.
+2. **Load project standards:** Read repo `AGENTS.md` / `CLAUDE.md` (if present) and dependency manifests (`package.json`, `go.mod`, `Package.swift`, `pyproject.toml`, `Cargo.toml`, `build.gradle*`) so every lens knows repo conventions, runtime versions, and already-installed libraries.
+
+## Phase 2: Three-Agent Parallel Audit
+
+Spawn **3 read-only subagents in parallel** (one per lens, no nested subagents). Pass each agent the exact scope (changed files + diff), relevant project rules, dependency inventory, and any user focus area. Instruct each to read surrounding context for changed files, return only high-conviction findings (`path:line`, concrete problem, simpler replacement), and skip cosmetic nits.
+
+On tiny diffs (`<= 2` files and `< 80` changed lines) or in harnesses without subagents, run all 3 lenses directly in one pass.
+
+### 1. Structural Simplifier
+- **Model & flow reframing:** State models, tagged unions, tables/registries, or ownership shifts that delete whole branches, modes, flags, or wrapper layers.
+- **Parallel hierarchies & drift:** New paths bolted beside existing ones instead of unifying, feature checks leaking into shared modules, logic placed in the wrong layer or package.
+- **Over-engineering & speculative shims:** Speculative factories/generics, thin pass-through wrappers, indirection hiding simple data, unrequested backwards-compatibility shims, dual-version parsers, or fallback branches.
+- **Spaghetti accretion & bloat:** Ad-hoc conditionals bolted into busy flows, scattered booleans/nullable modes, unnecessary nesting, or files pushed past repo size limits or 1,000 lines when a clean split exists.
+
+### 2. Reuse, Buy-Before-Build & Contracts
+- **Canonical helper duplication:** Copy-pasted blocks, near-duplicate helpers where a shared utility already exists, repeated conditionals signaling a missing helper or model.
+- **Framework & stdlib under-utilization:** Hand-rolled auth/validation middleware, retry/cron loops, HTML rendering, caching, HTTP plumbing, or crypto/encoding where an *already-installed* framework or stdlib primitive covers it.
+- **Hand-rolled commodity infra (NIH):** Custom auth/crypto/SigV4/OAuth/JWT, binary/archive parsers, media pipelines, or custom AST/regex architecture checks without a documented hard constraint. Name the audited package or tool and estimated LOC deleted; defer net-new dependency swaps instead of editing lockfiles silently.
+- **Leaky contracts & loose types:** Unnecessary optionality, `any`/`unknown`, unsafe casts, stringly-typed values, loose ad-hoc objects, or silent fallbacks hiding broken invariants.
+- **Dead code, noisy comments & stale prose:** Unused symbols, parameters, or unreachable branches. Strip comments that narrate *what* code does, numbered step comments, section dividers, workaround excuses, and ticket/PR/ADR citations (keep only license/linter directives, public API docstrings, external quirks, and non-obvious invariants). Strip AI-slop filler in touched docs. Trust code and tests over stale prose.
+
+### 3. Efficiency & Flow Auditor
+- **Serialized independent I/O:** Async, file, or network operations chained sequentially when parallel execution is both faster and simpler.
+- **Non-atomic state updates:** Multi-step partial mutations leaving awkward intermediate state where an atomic update is cleaner.
+- **Concrete waste (no gold-plating):** Redundant allocations or recomputations, N+1 query/file/network loops, unbatched I/O, or unnecessary UI re-renders. Reject micro-optimizations that hurt readability without measured gain.
+
+## Phase 3: Gate, Apply & Verify
+
+1. **Verify claims directly:** Deduplicate findings and inspect each cited `path:line` directly in the parent session (do not spawn a second wave of verifier or fixer agents). Drop false positives and stylistic taste silently; do not argue about skipped items.
+2. **Enforce the Real-Value Gate:** Apply a change only when all four hold:
+   - **Deletes complexity:** Fewer concepts, branches, flags, wrappers, or duplicated paths, not code shuffling.
+   - **Behavior-preserving:** Observable behavior and public contracts stay intact. Never silently alter behavior or change persisted/wire backwards compatibility; escalate those under **Deferred**.
+   - **Canonical and boring:** Direct code in the right layer; no speculative abstractions or silent lockfile changes.
+   - **Verifiable:** Bounded so existing tests and checks prove safety.
+3. **Apply in scope:** Unless `--audit` was requested, edit changed files (and directly coupled callers/helpers) directly, tackling structural unifications and stdlib/framework replacements before local cleanups.
+4. **Verify green:** Run the repo's fast format, lint, typecheck, and unit tests. Fix any regression introduced before replying; never leave failing checks behind.
+
+## Output
+
+- **Applied:** Concise grouped bullets (`path:line`, smell/drift removed, simpler structure replacing it). If `--audit`, list prioritized findings instead.
+- **Verification:** Exact commands run and pass/fail status (note any slow suite not run).
+- **Deferred (optional, max 3):** High-conviction structural refactors, backwards-compatibility decisions, or net-new package replacements (candidate + estimated LOC deleted) needing user approval.

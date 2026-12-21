@@ -24,6 +24,12 @@ npx skills add iambtshft/skills
 
 > `npx skills` distributes `skills/` only. Always-on rules in `rules/AGENTS.md` are bundled by Antigravity and Cursor plugins, or can be referenced directly from a project's `AGENTS.md` / `CLAUDE.md`.
 
+## Skills
+
+| Skill | Purpose |
+| :--- | :--- |
+| [anticorrosion](skills/anticorrosion/SKILL.md) | Parallel 3-agent structural cleanup pass on recent changes (`--audit` for report-only). |
+
 ## Layout
 
 ```text
