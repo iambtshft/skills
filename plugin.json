@@ -1,0 +1,11 @@
+{
+  "name": "skills",
+  "displayName": "skills",
+  "version": "0.1.0",
+  "description": "Portable engineering skills and minimal guardrails for AI coding agents.",
+  "author": {
+    "name": "Igor",
+    "url": "https://github.com/iambtshft"
+  },
+  "repository": "https://github.com/iambtshft/skills"
+}

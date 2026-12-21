@@ -1,0 +1,19 @@
+{
+  "name": "iambtshft-skills",
+  "owner": {
+    "name": "Igor",
+    "url": "https://github.com/iambtshft"
+  },
+  "metadata": {
+    "description": "Portable engineering skills and minimal guardrails for AI coding agents.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "skills",
+      "source": "./",
+      "description": "Portable engineering skills and minimal guardrails for AI coding agents.",
+      "version": "0.1.0"
+    }
+  ]
+}

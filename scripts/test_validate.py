@@ -1,0 +1,153 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import validate
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def _seed_valid_repo(root: Path) -> None:
+    (root / "AGENTS.md").write_text("# Agents\n\nShort instructions.\n", encoding="utf-8")
+    (root / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+    (root / "README.md").write_text("# Skills\n", encoding="utf-8")
+    (root / "skills").mkdir()
+    (root / "rules").mkdir()
+
+    _write_json(root / "plugin.json", {"name": "skills", "version": "0.1.0", "description": "test"})
+    _write_json(
+        root / ".claude-plugin" / "plugin.json",
+        {"name": "skills", "version": "0.1.0", "description": "test"},
+    )
+    _write_json(
+        root / ".claude-plugin" / "marketplace.json",
+        {"name": "test-mkt", "plugins": [{"name": "skills", "version": "0.1.0", "source": "./"}]},
+    )
+    _write_json(
+        root / ".cursor-plugin" / "plugin.json",
+        {"name": "skills", "version": "0.1.0", "skills": "./skills/", "rules": "./rules/"},
+    )
+
+
+class ValidateTests(unittest.TestCase):
+    def test_empty_valid_repo_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            errors, _ = validate.validate_repo(root)
+            self.assertEqual(errors, [])
+
+    def test_rejects_root_skill_md(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            (root / "SKILL.md").write_text("---\nname: x\ndescription: y\n---\n", encoding="utf-8")
+            errors, _ = validate.validate_repo(root)
+            self.assertTrue(any("short-circuits" in e for e in errors))
+
+    def test_rejects_oversized_agents_md(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            (root / "AGENTS.md").write_text("line\n" * (validate.MAX_AGENTS_LINES + 1), encoding="utf-8")
+            errors, _ = validate.validate_repo(root)
+            self.assertTrue(any("AGENTS.md exceeds line budget" in e for e in errors))
+
+    def test_rejects_claude_md_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            (root / "CLAUDE.md").write_text("# Duplicate rules\n", encoding="utf-8")
+            errors, _ = validate.validate_repo(root)
+            self.assertTrue(any("@AGENTS.md" in e for e in errors))
+
+    def test_rejects_unknown_antigravity_plugin_key_and_version_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            _write_json(
+                root / "plugin.json",
+                {"name": "skills", "version": "0.2.0", "description": "test", "keywords": ["bad"]},
+            )
+            errors, _ = validate.validate_repo(root)
+            self.assertTrue(any("unknown top-level keys" in e for e in errors))
+            self.assertTrue(any("version" in e and "does not match" in e for e in errors))
+
+    def test_rejects_frontmatter_in_rules_agents_md_and_over_budget_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            (root / "rules" / "AGENTS.md").write_text(
+                "---\ntrigger: always_on\n---\n" + ("rule\n" * validate.MAX_RULES_LINES),
+                encoding="utf-8",
+            )
+            errors, _ = validate.validate_repo(root)
+            self.assertTrue(any("must not have YAML frontmatter" in e for e in errors))
+            self.assertTrue(any("rules/ exceeds line budget" in e for e in errors))
+
+    def test_validates_skill_frontmatter_links_and_codex_sync(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            skill_dir = root / "skills" / "demo-skill"
+            (skill_dir / "references").mkdir(parents=True)
+            (skill_dir / "references" / "guide.md").write_text("# Guide\n", encoding="utf-8")
+            (skill_dir / "SKILL.md").write_text(
+                "---\n"
+                "name: demo-skill\n"
+                "description: >-\n"
+                "  Multiline description that triggers on demo.\n"
+                "disable-model-invocation: true\n"
+                "---\n\n"
+                "See [guide](references/guide.md) and `[ignored](missing.md)`.\n\n"
+                "```markdown\n[ignored-fence](also-missing.md)\n```\n",
+                encoding="utf-8",
+            )
+
+            errors, _ = validate.validate_repo(root, sync_codex=False)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("missing Codex policy", errors[0])
+
+            errors, notes = validate.validate_repo(root, sync_codex=True)
+            self.assertEqual(errors, [])
+            self.assertEqual(notes, ["created skills/demo-skill/agents/openai.yaml"])
+
+            errors, _ = validate.validate_repo(root, sync_codex=False)
+            self.assertEqual(errors, [])
+
+            (skill_dir / "SKILL.md").write_text(
+                "---\nname: demo-skill\ndescription: Auto-triggered now.\n---\n",
+                encoding="utf-8",
+            )
+            errors, _ = validate.validate_repo(root, sync_codex=False)
+            self.assertTrue(any("stale generated Codex policy" in e for e in errors))
+
+            errors, notes = validate.validate_repo(root, sync_codex=True)
+            self.assertEqual(errors, [])
+            self.assertEqual(notes, ["removed skills/demo-skill/agents/openai.yaml"])
+            self.assertFalse((skill_dir / "agents").exists())
+
+    def test_detects_broken_link_and_name_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            skill_dir = root / "skills" / "folder-name"
+            skill_dir.mkdir()
+            (skill_dir / "SKILL.md").write_text(
+                "---\nname: other-name\ndescription: Broken skill.\n---\n"
+                "See [missing](references/nope.md).\n",
+                encoding="utf-8",
+            )
+            errors, _ = validate.validate_repo(root)
+            self.assertTrue(any("does not match folder" in e for e in errors))
+            self.assertTrue(any("broken relative link" in e for e in errors))
+
+
+if __name__ == "__main__":
+    unittest.main()
