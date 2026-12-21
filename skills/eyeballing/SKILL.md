@@ -16,7 +16,7 @@ Let `<skill-dir>` be the directory containing this `SKILL.md` file. Always invok
 
 ## 0. First-Run Pre-Check & Reconfigure
 
-Fast path: if the user asked for a quick `self` review and already supplied screenshots, skip the probe and go straight to Section 2.
+Fast path: if the user asked for a quick `self` review and already supplied screenshots, skip the probe and go straight to Section 2. When the user supplies screenshots on other tracks, still run `probe` if stitching boards or using external CLIs, and skip app booting/capture.
 
 Otherwise run `node "<skill-dir>/scripts/compose-board.mjs" probe` before capture to inspect user config (`~/.agents/eyeballing.md`, or `%USERPROFILE%\.agents\eyeballing.md` on Windows), board tooling (`magick`, `ffmpeg`, `ffprobe`, font), and installed vision CLIs:
 
@@ -55,7 +55,13 @@ Read repo guidance (`AGENTS.md`, design tokens, README) and active chat context 
 
 ## 3. Capture Curated Designer Boards
 
-Never review UI purely from source code, and avoid dumping a pile of uncurated screenshots. Follow [references/boards.md](references/boards.md) to prepare `3-6` high-signal labeled boards using realistic fixture data (including long-label truncation and edge states):
+Never review UI purely from source code, and avoid dumping a pile of uncurated screenshots. Resolve the capture source without restricting to any single tool:
+
+- **User-supplied images:** If the user already provided screenshots, Figma exports, or mockups (on any track), use them directly without trying to boot the app.
+- **Reachable surface:** Use whatever fits the project: a live/staging/preview URL (read-only), local dev server or Storybook, browser automation, native mobile simulator/emulator or SwiftUI/Compose previews, or desktop window capture.
+- **No local env / unreachable or auth-walled surface:** Stop trying to boot an impossible environment; give the user a tight **Capture Checklist** naming the exact 3-5 views/states and viewport(s) to drop in chat, then compose boards and run the review once supplied.
+
+Follow [references/boards.md](references/boards.md) to prepare `3-6` high-signal labeled boards using realistic fixture data (including long-label truncation and edge states):
 
 1. **Overview Board:** Resting full-screen view(s) for macro hierarchy, density, and proportion.
 2. **Flow Strip (Left -> Right):** `3-4` sequential steps stitched horizontally for multi-step journeys or state transitions.

@@ -11,7 +11,7 @@ Install individual skills or the full set via [skills.sh](https://skills.sh) (in
 ```bash
 npx skills add iambtshft/skills
 # Or pin a specific release tag:
-npx skills add iambtshft/skills@v0.1.0
+npx skills add iambtshft/skills@v0.1.1
 ```
 
 ### Native plugins (invoked as `/bst:<skill>` in Claude Code and Antigravity)

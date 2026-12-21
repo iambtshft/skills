@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Portable engineering skills for AI coding agents (anticorrosion, handoff, eyeballing).",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "plugins": [
     {
       "name": "bst",
       "source": "./",
       "description": "Portable engineering skills for AI coding agents (anticorrosion, handoff, eyeballing).",
-      "version": "0.1.0"
+      "version": "0.1.1"
     }
   ]
 }
