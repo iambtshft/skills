@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install native image backends
+        run: sudo apt-get update && sudo apt-get install -y imagemagick fonts-dejavu-core ffmpeg
+      - name: Verify tag matches manifest version
+        run: |
+          python - <<'PY'
+          import json, os, sys
+          tag = os.environ["GITHUB_REF_NAME"]
+          version = json.load(open("plugin.json", encoding="utf-8"))["version"]
+          expected = f"v{version}"
+          if tag != expected:
+              sys.exit(f"Tag {tag!r} does not match plugin.json version {expected!r}")
+          print(f"Tag {tag} matches manifest version {version}.")
+          PY
+      - name: Run full validation and test suites
+        run: |
+          python scripts/validate.py
+          python -m unittest discover -s scripts -p 'test_*.py'
+          node --test tests/eyeballing/compose-board.test.mjs
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes

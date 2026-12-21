@@ -19,6 +19,7 @@ MAX_NAME_CHARS = 64
 MAX_DESCRIPTION_CHARS = 1024
 
 KEBAB_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)]+)\)")
 FENCE_RE = re.compile(r"(?m)^([`~]{3,})[^\n]*\n.*?^\1[ \t]*$", re.DOTALL)
 INLINE_CODE_RE = re.compile(r"`+[^`]*`+")
@@ -559,6 +560,30 @@ def _apply_codex_actions(root: Path, planned_actions: list[tuple[str, Path]]) ->
     return notes
 
 
+def set_manifest_version(root: Path, version: str) -> list[str]:
+    if not SEMVER_RE.match(version):
+        raise ValueError(f"version must be semver (e.g. 0.1.0), got {version!r}")
+    targets = [
+        root / "plugin.json",
+        root / ".claude-plugin" / "plugin.json",
+        root / ".claude-plugin" / "marketplace.json",
+        root / ".cursor-plugin" / "plugin.json",
+    ]
+    updated: list[str] = []
+    for path in targets:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if path.name == "marketplace.json":
+            if isinstance(data.get("metadata"), dict):
+                data["metadata"]["version"] = version
+            if isinstance(data.get("plugins"), list) and data["plugins"] and isinstance(data["plugins"][0], dict):
+                data["plugins"][0]["version"] = version
+        else:
+            data["version"] = version
+        _write_lf(path, json.dumps(data, indent=2) + "\n")
+        updated.append(f"set {_rel(path, root)} -> {version}")
+    return updated
+
+
 def validate_repo(root: Path, sync_codex: bool = False) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     planned_actions: list[tuple[str, Path]] = []
@@ -586,7 +611,20 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Generate or prune skills/*/agents/openai.yaml for disable-model-invocation: true skills.",
     )
+    parser.add_argument(
+        "--set-version",
+        metavar="X.Y.Z",
+        help="Update version across all four plugin/marketplace manifests before validating.",
+    )
     args = parser.parse_args(argv)
+
+    if args.set_version:
+        try:
+            for line in set_manifest_version(args.root, args.set_version):
+                print(line)
+        except (ValueError, OSError, json.JSONDecodeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
 
     errors, notes = validate_repo(args.root, sync_codex=args.sync_codex)
     for note in notes:

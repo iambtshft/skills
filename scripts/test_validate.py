@@ -188,6 +188,20 @@ class ValidateTests(unittest.TestCase):
             self.assertTrue(any("U+2013" in e and "README.md:1:" in e for e in errors))
             self.assertTrue(any("U+2014" in e and "README.md:1:" in e for e in errors))
 
+    def test_set_manifest_version_updates_all_manifests_in_lockstep(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_repo(root)
+            notes = validate.set_manifest_version(root, "0.2.0")
+            self.assertEqual(len(notes), 4)
+            errors, _ = validate.validate_repo(root)
+            self.assertEqual(errors, [])
+            mkt = json.loads((root / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+            self.assertEqual(mkt["metadata"]["version"], "0.2.0")
+            self.assertEqual(mkt["plugins"][0]["version"], "0.2.0")
+            with self.assertRaises(ValueError):
+                validate.set_manifest_version(root, "v0.2.0")
+
 
 if __name__ == "__main__":
     unittest.main()
