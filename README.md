@@ -4,12 +4,12 @@ Portable engineering skills for AI coding agents, following the [Agent Skills](h
 
 ## Install
 
-Install individual skills or the full set via [skills.sh](https://skills.sh) (invoked unprefixed as `/anticorrosion`, `/blueprint`, `/diagnose`, `/eyeballing`, `/handoff`, or `$<name>` in Codex):
+Install individual skills or the full set via [skills.sh](https://skills.sh) (invoked unprefixed as `/anticorrosion`, `/blueprint`, `/diagnose`, `/eyeballing`, `/feel`, `/handoff`, or `$<name>` in Codex):
 
 ```bash
 npx skills add iambtshft/skills
 # Or pin a specific release tag:
-npx skills add iambtshft/skills@v0.2.0
+npx skills add 'iambtshft/skills#v0.3.0'
 ```
 
 ### Native plugins (invoked as `/bst:<skill>` in Claude Code and Antigravity)
@@ -30,6 +30,7 @@ npx skills add iambtshft/skills@v0.2.0
 | [blueprint](skills/blueprint/SKILL.md) | Pre-build workbench: brainstorm, frontier grill (+ optional cross-provider external review), throwaway spikes/evals, logic/UI playgrounds, and thin ADRs with verifiable PR slices. |
 | [diagnose](skills/diagnose/SKILL.md) | Evidence-first debugging for hard bugs and perf regressions: live skew check, tight red feedback loop, delta-minimization, falsifiable hypotheses, bug-class sweep, and real-seam fix. |
 | [eyeballing](skills/eyeballing/SKILL.md) | Context-calibrated 8-category UI review (self, cold single-pass, blind A/B hill-climb, or rework) with designer review boards. |
+| [feel](skills/feel/SKILL.md) | Grounded interaction, feedback, and tactile-feel audit (`<100ms` tap response, throttled loading, double-tap safety, disabled causality, drags/gestures, platform haptics, and unexpected user stops). |
 | [handoff](skills/handoff/SKILL.md) | Neutral, evidence-first handoff note (<= 300 words) for bootstrapping the next fresh session. |
 
 ## Authoring Standard
