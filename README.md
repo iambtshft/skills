@@ -1,10 +1,8 @@
-# bst skills
+# skills
 
 Portable engineering skills for AI coding agents, following the [Agent Skills](https://agentskills.io) standard and grounded in progressive disclosure and mechanical anti-rot checks.
 
 ## Install
-
-### Universal (Claude Code, Codex, Cursor, Antigravity, OpenCode, and 70+ agents)
 
 Install individual skills or the full set via [skills.sh](https://skills.sh) (invoked unprefixed as `/anticorrosion`, `/blueprint`, `/diagnose`, `/eyeballing`, `/handoff`, or `$<name>` in Codex):
 
@@ -33,23 +31,6 @@ npx skills add iambtshft/skills@v0.2.0
 | [diagnose](skills/diagnose/SKILL.md) | Evidence-first debugging for hard bugs and perf regressions: live skew check, tight red feedback loop, delta-minimization, falsifiable hypotheses, bug-class sweep, and real-seam fix. |
 | [eyeballing](skills/eyeballing/SKILL.md) | Context-calibrated 8-category UI review (self, cold single-pass, blind A/B hill-climb, or rework) with designer review boards. |
 | [handoff](skills/handoff/SKILL.md) | Neutral, evidence-first handoff note (<= 300 words) for bootstrapping the next fresh session. |
-
-## Layout
-
-```text
-.
-|-- AGENTS.md                       # Short repo-maintenance instructions (CI budget-capped)
-|-- CLAUDE.md                       # `@AGENTS.md` single-source bridge
-|-- plugin.json                     # Antigravity plugin manifest (`bst`)
-|-- .claude-plugin/                 # Claude Code plugin + marketplace manifests (`bst`)
-|-- .cursor-plugin/                 # Cursor plugin manifest (`bst`)
-|-- skills/                         # Canonical Agent Skills (`skills/<name>/SKILL.md`)
-|-- scripts/
-|   |-- validate.py                 # Zero-dep CI validator + Codex openai.yaml generator
-|   `-- test_validate.py            # Validator unit tests
-|-- tests/                          # Skill script unit tests (kept outside skills/ installs)
-`-- .github/workflows/ci.yml        # Runs validator and tests on Ubuntu, macOS, and Windows
-```
 
 ## Authoring Standard
 
