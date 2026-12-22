@@ -35,7 +35,7 @@ On tiny diffs (`<= 2` files and `< 80` changed lines) or in harnesses without su
 ### 1. Structural Simplifier
 - **Model & flow reframing:** State models, tagged unions, tables/registries, or ownership shifts that delete whole branches, modes, flags, or wrapper layers.
 - **Parallel hierarchies & drift:** New paths bolted beside existing ones instead of unifying, feature checks leaking into shared modules, logic placed in the wrong layer or package.
-- **Over-engineering & speculative shims:** Speculative factories/generics, thin pass-through wrappers, indirection hiding simple data, unrequested backwards-compatibility shims, dual-version parsers, or fallback branches.
+- **Over-engineering, shallow modules & speculative seams:** Apply the deletion test: if deleting a wrapper or module makes complexity vanish rather than scatter across callers, delete it. Flag single-adapter interfaces or ports with no real test or platform boundary ("one adapter is a hypothetical seam"), speculative factories/generics, thin pass-through wrappers, indirection hiding simple data, unrequested backwards-compatibility shims, dual-version parsers, or fallback branches.
 - **Spaghetti accretion & bloat:** Ad-hoc conditionals bolted into busy flows, scattered booleans/nullable modes, unnecessary nesting, or files pushed past repo size limits or 1,000 lines when a clean split exists.
 
 ### 2. Reuse, Buy-Before-Build & Contracts
@@ -43,6 +43,7 @@ On tiny diffs (`<= 2` files and `< 80` changed lines) or in harnesses without su
 - **Framework & stdlib under-utilization:** Hand-rolled auth/validation middleware, retry/cron loops, HTML rendering, caching, HTTP plumbing, or crypto/encoding where an *already-installed* framework or stdlib primitive covers it.
 - **Hand-rolled commodity infra (NIH):** Custom auth/crypto/SigV4/OAuth/JWT, binary/archive parsers, media pipelines, or custom AST/regex architecture checks without a documented hard constraint. Name the audited package or tool and estimated LOC deleted; defer net-new dependency swaps instead of editing lockfiles silently.
 - **Leaky contracts & loose types:** Unnecessary optionality, `any`/`unknown`, unsafe casts, stringly-typed values, loose ad-hoc objects, or silent fallbacks hiding broken invariants.
+- **Test integrity (touched tests):** Flag tautological assertions (expected values computed by the same logic under test) and mock drift (mocks inventing behavior unsupported by real types, recorded payloads, or contracts). Replace with concrete known-good assertions or escalate under **Deferred**; never drop coverage.
 - **Dead code, noisy comments & stale prose:** Unused private symbols, parameters, or unreachable branches (never delete exported public APIs, interface-required parameters, or framework/reflection hooks without proving zero external callers). Within **touched hunks only**, strip comments that narrate *what* code does, numbered step comments, section dividers, workaround excuses, and ticket/PR/ADR citations (keep license/linter directives, public API docstrings, external quirks, and non-obvious invariants). Strip AI-slop filler in touched docs. Trust code and tests over stale prose.
 
 ### 3. Efficiency & Flow Auditor

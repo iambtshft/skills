@@ -1,8 +1,8 @@
 {
   "name": "bst",
   "displayName": "bst",
-  "version": "0.1.2",
-  "description": "Portable engineering skills for AI coding agents (anticorrosion, handoff, eyeballing).",
+  "version": "0.2.0",
+  "description": "Portable engineering skills for AI coding agents (anticorrosion, blueprint, diagnose, eyeballing, handoff).",
   "author": {
     "name": "Igor",
     "url": "https://github.com/iambtshft"
