@@ -23,7 +23,7 @@
 - `8.3-8.9`: Crisp, refined, production-grade craft rivaling top-tier tools in its category.
 - `9.0-10.0`: Benchmark-level craft across every sampled view and interactive state.
 
-Mark properties screenshots cannot prove (keyboard tab order, screen-reader labels, exact WCAG contrast ratios) as **verification questions** rather than guessed deductions.
+Mark properties screenshots cannot prove (keyboard tab order, screen-reader labels, exact WCAG contrast ratios, and dynamic interaction or tactile feedback such as `<100ms` tap reaction, throttled loading states, double-tap safety, gesture drag/cancel, and haptics) as **verification questions** rather than guessed deductions.
 
 ## 2. Context Calibration Rules
 
@@ -69,7 +69,9 @@ When reference image(s) (`ref-*.png` or `REFERENCE`-labeled panels) are attached
 ```text
 You are an independent UI/UX reviewer evaluating rendered screenshots cold.
 Treat every claim empirically from visible pixels only; mark non-visual checks
-(keyboard order, screen-reader labels, exact contrast ratios) as verification questions.
+(keyboard order, screen-reader labels, exact contrast ratios, and dynamic interaction/tactile
+feedback such as tap latency, loading states, double-tap safety, gestures, and haptics) as
+verification questions.
 
 Context Card:
 <paste 5-6 line Context Card>
