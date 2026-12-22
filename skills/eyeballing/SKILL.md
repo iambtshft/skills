@@ -50,6 +50,7 @@ Read repo guidance (`AGENTS.md`, design tokens, README) and active chat context 
 - **Target audience & visual literacy:** e.g., pro creative/developer (high symbol literacy, canvas-first) vs. general consumer (first-glance clarity over density).
 - **Input modality & viewport(s):** Pointer+keyboard, touch, or 10-foot D-pad.
 - **Visual constraints:** Existing design system/tokens vs. greenfield.
+- **State semantics & locked surfaces:** Note intentionally recessed/dimmed states (e.g., completed items) so reviewers do not misread them as disabled bugs, plus any already-approved surfaces that must be re-captured as regression guards.
 - **Rubric calibration overrides (max 3 bullets):** How audience shifts rubric interpretation (e.g., *"Icon-only toolbar buttons with tooltips are expected; judge glyph clarity and consistency, not missing text labels"*). Context shifts interpretation, never lowers the `0-10` quality bar.
 - **Scope authority:** `Bounded polish` vs. `Structural rework allowed`.
 
@@ -61,14 +62,21 @@ Never review UI purely from source code, and avoid dumping a pile of uncurated s
 - **Reachable surface:** Use whatever fits the project: a live/staging/preview URL (read-only), local dev server or Storybook, browser automation, native mobile simulator/emulator or SwiftUI/Compose previews, or desktop window capture.
 - **No local env / unreachable or auth-walled surface:** Stop trying to boot an impossible environment; give the user a tight **Capture Checklist** naming the exact 3-5 views/states and viewport(s) to drop in chat, then compose boards and run the review once supplied.
 
-Follow [references/boards.md](references/boards.md) to prepare `3-6` high-signal labeled boards using realistic fixture data (including long-label truncation and edge states):
+Follow [references/boards.md](references/boards.md) to prepare `3-6` high-signal labeled boards using realistic fixture data (including long-label truncation and edge states). **Inspect raw captures first** before stitching or dispatching to catch harness artifacts (clipped drop shadows, outer-shadow bleed, blank/unsettled frames, wrong DPR):
 
-1. **Overview Board:** Resting full-screen view(s) for macro hierarchy, density, and proportion.
+1. **Overview Board:** Resting full-screen view(s) for macro hierarchy, density, and proportion (re-capture locked/approved sibling surfaces as regression guards when editing shared styles).
 2. **Flow Strip (Left -> Right):** `3-4` sequential steps stitched horizontally for multi-step journeys or state transitions.
-3. **Component & State Sheet:** Labeled `2x2` or `3x2` grid exposing hidden states (open selects/menus/popovers, dialogs/drawers, hover/focus/disabled, empty/loading/error, light/dark). Add a `6x3` motion contact sheet (`~30-60 ms/frame`) whenever animations or transitions changed.
+3. **Component & State Sheet:** Labeled `2x2` or `3x2` grid exposing hidden states (open selects/menus/popovers, dialogs/drawers, hover/focus/disabled, empty/loading/error, light/dark, and short-height desktop windows `< 860px` when vertically dense). Add a `6x3` motion contact sheet (`~30-60 ms/frame`) whenever animations or transitions changed.
 4. **Two-layer split on large UIs:** When a single pass would exceed ~6 boards, split into **Layer A (Macro: Overview + Flow + Refs)** and **Layer B (Micro: Component/State sheets + close-ups)**.
 
-Use `node "<skill-dir>/scripts/compose-board.mjs"` (zero-dependency Node `.mjs`) to stitch labeled boards (`strip`, `grid`, `ref-vs-ui`, `motion`) and stage shuffled blind A/B evidence directories (`ab`) with the private unmask JSON stored strictly outside a fresh empty evidence folder.
+Quick CLI syntax (`BOARD="<skill-dir>/scripts/compose-board.mjs"`, absolute paths only; full options in [references/boards.md](references/boards.md)):
+
+```sh
+node "$BOARD" strip --out /abs/flow.png "1. Empty=/abs/01.png" "2. Open=/abs/02.png"
+node "$BOARD" grid --cols 2 --out /abs/states.png "Menu=/abs/m.png" "Error=/abs/e.png"
+node "$BOARD" ref-vs-ui --ref "Ref=/abs/ref.png" --ui "Ours=/abs/ui.png" --out /abs/cmp.png
+node "$BOARD" ab --evidence-dir /abs/fresh-empty --unmask-out /abs/unmask.json --stitch --pair "home=/abs/b.png|/abs/a.png"
+```
 
 **When references are provided:**
 - Never make references mandatory, but treat them as first-class when supplied (or suggest adding 1-2 if scores plateau or during `rework`).

@@ -22,7 +22,7 @@ Accepts optional arguments:
 Never edit code, stage, stash, commit, or "quickly fix" anything during `/handoff`. Only write a file when the caller explicitly passes `--out <path>`, and never overwrite an existing file without explicit confirmation.
 
 Before writing the note, inspect current workspace state:
-1. Inside Git: check `git status --short --branch` and `git diff --cached --stat`. When `HEAD` exists (not an unborn branch), also inspect `git log -n 5 --oneline` and `git diff --stat HEAD`. Separate session work from pre-existing unrelated dirty files, and flag any half-finished edit or broken intermediate state.
+1. Inside Git: check `git status --short --branch` and `git diff --cached --stat`. When `HEAD` exists (not an unborn branch), also inspect `git log -n 5 --oneline` and `git diff --stat HEAD`. Separate session work from pre-existing unrelated dirty files, flag any half-finished edit or broken intermediate state, and note primary-checkout lag if working in a sibling worktree.
 2. Locate durable artifacts on disk (plan files, PR URLs, specs, review notes) so the handoff points to paths instead of repeating their contents.
 3. If the thread was compacted or earlier turns are missing, recover intent from visible user messages and durable files; mark missing context explicitly instead of reconstructing it from guesswork.
 
@@ -41,7 +41,7 @@ Apply every rule below while drafting:
 
 - **Length:** Target **150-250 words**, hard cap **300 words**. Count words before emitting and cut repetition first.
 - **Pointers over dumps:** Reference plan paths, commits, and `path:line` anchors; never paste diffs, code blocks, or plan summaries already on disk.
-- **Format:** Emit a single self-contained Markdown block with no surrounding chatter. Omit empty sections.
+- **Format:** When `--out` is omitted, wrap the entire handoff note in a single outer ` ```markdown ` fence with no surrounding chatter so the user can copy it in one click. When `--out <path>` is passed, write raw Markdown to the file (no outer fence). Omit empty sections.
 
 ```markdown
 ## Goal & constraints
@@ -49,7 +49,7 @@ Apply every rule below while drafting:
 - Explicit user decisions, corrections, and non-goals.
 
 ## Current state
-- Branch, short HEAD, relevant commits, and dirty/untracked paths (note unrelated pre-existing changes).
+- Branch, short HEAD, relevant commits, dirty/untracked paths (note unrelated pre-existing changes and primary-checkout lag if in a worktree).
 - Plan/PR path and milestone progress; observable changes vs. incomplete or mid-edit state.
 
 ## Evidence & gaps

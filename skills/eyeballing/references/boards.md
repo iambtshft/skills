@@ -6,7 +6,8 @@ Present screenshots the way a senior designer runs a design critique: **3-6 cura
 
 - **Realistic data + edge stress:** Use fixture/mock data with real-length names, multi-line strings, numbers, and timestamps (never `"Test 1"` or `Lorem ipsum`). Never capture live credentials or mutate production state.
 - **Deterministic frames:** Lock viewport dimensions, scale factor (DPR), theme, and wait for fonts, images, and transitions to settle before grabbing resting shots.
-- **Matched A/B pairs:** Between Round `N-1` and Round `N`, capture identical routes, fixture data, viewports, scale factor, and theme.
+- **Raw-capture sanity check:** Inspect raw PNGs before stitching or sending to reviewers to catch capture-harness artifacts (clipped drop shadows, outer-shadow bleed, unsettled fonts/layout, or wrong DPR).
+- **Matched A/B pairs & locked-surface guards:** Between Round `N-1` and Round `N`, capture identical routes, fixture data, viewports, scale factor, and theme. Re-capture any already-approved sibling surface touched by shared tokens/styles so edits on Surface A never silently regress Surface B.
 - **Fresh isolated evidence folder:** Allocate a private temporary directory outside the reviewed workspace (`mktemp -d "${TMPDIR:-/tmp}/eyeballing.XXXXXX"` on macOS/Linux, or a fresh subfolder under `%TEMP%` on Windows) so raw captures and unmask JSONs never sit in predictable shared paths or inside the repo. Create a fresh empty evidence subfolder per round and pass only that folder to reviewers.
 
 ## 2. The Four Core Boards

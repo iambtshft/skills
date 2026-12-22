@@ -39,15 +39,16 @@ Every visual flourish, border, badge, animation, and line of copy must communica
 
 - **Context leakage (*Clarity*):** Raw DB/status enums, internal service/package names, env vars, PIDs, or schema versions exposed in end-user UI outside diagnostics.
 - **Fake or nominal-state telemetry (*Clarity*, *Consistency & polish*):** Pulsing dots on idle/static states, or status pills (`Active`, `Ready`, `Verified`) stamped onto normal default states.
-- **Unmotivated chrome & card inception (*Hierarchy*, *Spacing & density*, *Iconography*):** Decorative uppercase monospace eyebrows (`01 // ...`), emojis used as UI icons, or bordered cards nested inside bordered cards/drawers/modals where spacing or hairline dividers suffice.
-- **Performative microcopy (*Clarity*):** Marketing slogans, helper text restating the adjacent heading/button, or disabled buttons relabelled with instructions.
+- **Unmotivated chrome, card inception & fake glyphs (*Hierarchy*, *Spacing & density*, *Iconography*):** Decorative uppercase monospace eyebrows (`01 // ...`), emojis used as UI icons, fabricated placeholder glyphs standing in for real brand/provider icons, stacked multi-elevation shadow smudges, or bordered cards nested inside bordered cards/drawers/modals where spacing or hairline dividers suffice.
+- **Performative microcopy & sterile over-pruning (*Clarity*, *Hierarchy*):** Marketing slogans, helper text restating the adjacent heading/button, or disabled buttons relabelled with instructions; conversely, do not over-prune essential labels, structure, or visual cues into flat, low-affordance "Dribbble" sterility.
 
 ## 4. Modality Ergonomics (`Usability & modality fit`)
 
 Evaluate strictly against the Context Card's declared modality:
 
 - **Touch / Mobile:** Hit targets meet platform minimums (`>= 44x44 pt` iOS, `>= 48x48 dp` Android, WCAG 2.2 AA `>= 24x24 px` floor with spacing buffer). No tightly packed action clusters causing fat-finger slips; routine primary actions sit in thumb-reachable zones.
-- **Desktop Pointer & Keyboard:** Clear hover/focus/active states, clean Escape/Tab focus trapping in drawers/modals, no hover-only traps hiding critical controls.
+- **Desktop Pointer & Keyboard:** Clear hover/focus/active states (zero hover layout shift/wiggle), clean Escape/Tab focus trapping in drawers/modals, no hover-only traps hiding critical controls, and zero clipping on short-height desktop viewports (`< 860px`).
+- **Affordance, State Integrity & Layout Stability:** Flag active controls styled like disabled controls (while respecting intentional recessed states noted in the Context Card), mystery-meat or no-op controls, asymmetric edge insets, live dynamic-width jitter as counters/timers grow, and dead-end views with no clear navigation back home.
 - **TV / 10-Foot D-Pad:** Predictable orthogonal Up/Down/Left/Right focus graph with zero dead zones, unmistakable 10-foot focus indicators distinct from selection, minimal D-pad hops, minimal virtual-keyboard entry.
 - **Slip Prevention & Destructive Isolation:** Destructive actions (`Delete`, `Clear`, `Reset`, `Revoke`) never hold primary visual weight and never sit flush beside routine safe actions. Prefer **Undo** for reversible actions; use spatial isolation + confirmation for irreversible ones.
 - **Progressive Disclosure & Calm Defaults:** Focus default views on the 80% task; defer expert knobs into drawers, disclosures, or step flows. Compress >5 equal-weight ungrouped choices via presets, grouping, or smart defaults. Keep proactive automation transparent, stable during interaction (zero control jump under finger/cursor), and one-action overridable.
